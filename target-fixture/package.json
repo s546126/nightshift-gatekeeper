@@ -1,0 +1,11 @@
+{
+  "name": "nightshift-target-fixture",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deliberately flawed shop backend used as the NightShift Gatekeeper proving ground.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "test:flaky": "FIXTURE_FLAKY_CLOCK=1 FIXTURE_FLAKY_RACE=1 node --test \"test/*.test.js\""
+  }
+}

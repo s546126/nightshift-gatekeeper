@@ -1,0 +1,19 @@
+node_modules/
+coverage/
+.scannerwork/
+
+# night-shift output: real runs stay on the machine that ran them
+runs/*
+!runs/.gitkeep
+reports/*
+!reports/.gitkeep
+
+# drills (SIGKILL verification, watchdog smoke tests) — never committed
+.drill-tmp/
+*drill*.log
+
+# secrets
+.env
+.env.*
+!.env.example
+*.pem

@@ -1,0 +1,53 @@
+name: SonarQube Cloud
+
+on:
+  push:
+    branches: [main, 'nightshift/**']
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  test-and-analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history for Sonar new-code detection
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.18.0'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Unit tests with coverage
+        run: mkdir -p coverage && npm run test:coverage
+
+      - name: Fixture suite (flake switches off)
+        run: npm run test:fixture
+
+      - name: Flaky re-run gate (switches on; red until the night shift repairs the fixture)
+        if: startsWith(github.ref, 'refs/heads/nightshift/')
+        run: |
+          node --input-type=module -e "
+          import { detectFlaky, percent } from './src/tools/flaky-detector.mjs';
+          const r = await detectFlaky({ cwd: 'target-fixture', runs: 10, env: { FIXTURE_FLAKY_CLOCK: '1', FIXTURE_FLAKY_RACE: '1' } });
+          console.log('stability', percent(r.stability), 'flaky', r.flakyTests);
+          process.exit(r.stability === 1 ? 0 : 1);"
+
+      - name: SIGKILL resume drill
+        run: npm run drill
+
+      - name: SonarQube Cloud scan
+        uses: SonarSource/sonarqube-scan-action@v9
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          # Night-shift branches must pass the Quality Gate; main reports without blocking.
+          args: >
+            ${{ github.ref != 'refs/heads/main' && '-Dsonar.qualitygate.wait=true' || '' }}
