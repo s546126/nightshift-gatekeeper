@@ -28,6 +28,7 @@ test('real profile runs tirion headless with the prompt on stdin', () => {
   assert.equal(p.command, 'tirion');
   assert.deepEqual(p.args.slice(0, 2), ['--prompt', '-']);
   assert.ok(p.args.includes('--session-id') && p.args.includes('nightshift-ep-x-sec-checkout-try2'));
+  assert.ok(p.args.includes('--prompt-permission-mode') && p.args.includes('auto-approve-ask'));
   assert.match(buildPrompt({ ticket, tryN: 2, feedback: 'still open: S2068' }), /try 2[\s\S]*still open: S2068/);
 });
 

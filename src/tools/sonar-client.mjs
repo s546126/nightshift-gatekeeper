@@ -294,51 +294,181 @@ export function scopeIssuesToSubdir(issues, subdir) {
     .map((i) => ({ ...i, file: i.file.slice(prefix.length) }));
 }
 
-/** Run sonar-scanner in Docker; omits branch arg on Free SonarQube Cloud unless branchAnalysis is enabled. */
-export function runScannerInDocker({ dir, branch, hostUrl, organization, projectKey, branchAnalysis = false, env = process.env }) {
+/** Extract meaningful ERROR / Caused by lines from sonar-scanner output, always redacting token. */
+export function extractScannerError(stderr, stdout, token) {
+  const combined = `${stderr ?? ''}\n${stdout ?? ''}`;
+  const errorLines = combined
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => /(?:\bERROR\b|Caused by:|Exception)/i.test(l));
+  const detail = errorLines.length
+    ? errorLines.slice(-6).join(' | ').slice(0, 800)
+    : combined.trim().slice(-600);
+  return redact(detail, token);
+}
+
+/** Resolve the host absolute git common dir so Docker JGit can open linked git worktrees read-only. */
+export function resolveGitCommonDir(dir, { spawnImpl = spawnSync } = {}) {
+  const res = spawnImpl('git', ['-C', dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' });
+  if (res.status !== 0) return null;
+  const out = String(res.stdout ?? '').trim();
+  return out || null;
+}
+
+/** Filter LCOV text to keep records whose SF path matches `predicate`. */
+export function filterLcov(lcovText, predicate) {
+  const kept = [];
+  for (const block of String(lcovText ?? '').split('end_of_record')) {
+    const trimmed = block.trim();
+    if (!trimmed) continue;
+    const sf = /^SF:(.+)$/m.exec(trimmed)?.[1]?.trim() ?? '';
+    if (predicate(sf)) kept.push(`${trimmed}\nend_of_record\n`);
+  }
+  return kept.join('');
+}
+
+/**
+ * Ensure `dir/coverage/lcov.info` exists with real Node test coverage before sonar-scanner runs.
+ * For linked worktrees (where only `subdir` changes), runs fresh fixture coverage in `dir` and
+ * merges unchanged host `src/`/`scripts/` LCOV records from `mainRepoRoot`.
+ */
+export function ensureCoverageReport({ dir, mainRepoRoot, subdir = 'target-fixture', env = process.env, spawnImpl = spawnSync }) {
+  const covDir = path.join(dir, 'coverage');
+  const covFile = path.join(covDir, 'lcov.info');
+  if (fs.existsSync(covFile)) return { created: false, file: covFile };
+  const isWorktree = Boolean(mainRepoRoot && path.resolve(dir) !== path.resolve(mainRepoRoot));
+  const runEnv = { PATH: env.PATH, HOME: env.HOME, NO_COLOR: '1', FIXTURE_FLAKY_CLOCK: '0', FIXTURE_FLAKY_RACE: '0' };
+  fs.mkdirSync(covDir, { recursive: true });
+  if (!isWorktree) {
+    spawnImpl(process.execPath, [
+      '--test', '--experimental-test-coverage',
+      '--test-reporter=lcov', `--test-reporter-destination=${covFile}`,
+      'test/*.test.mjs',
+    ], { cwd: dir, env: runEnv, encoding: 'utf8', timeout: 120_000 });
+    return { created: true, file: covFile };
+  }
+  const mainCovFile = path.join(mainRepoRoot, 'coverage', 'lcov.info');
+  if (!fs.existsSync(mainCovFile)) {
+    fs.mkdirSync(path.dirname(mainCovFile), { recursive: true });
+    spawnImpl(process.execPath, [
+      '--test', '--experimental-test-coverage',
+      '--test-reporter=lcov', `--test-reporter-destination=${mainCovFile}`,
+      'test/*.test.mjs',
+    ], { cwd: mainRepoRoot, env: runEnv, encoding: 'utf8', timeout: 120_000 });
+  }
+  const fixtureCov = path.join(covDir, 'fixture.lcov.info');
+  const fixtureGlob = subdir ? `${subdir}/test/*.test.js` : 'test/*.test.js';
+  spawnImpl(process.execPath, [
+    '--test', '--experimental-test-coverage',
+    '--test-reporter=lcov', `--test-reporter-destination=${fixtureCov}`,
+    fixtureGlob,
+  ], { cwd: dir, env: runEnv, encoding: 'utf8', timeout: 120_000 });
+  const prefix = subdir ? `${subdir.replace(/^\/+|\/+$/g, '')}/` : '';
+  const mainLcov = fs.existsSync(mainCovFile) ? fs.readFileSync(mainCovFile, 'utf8') : '';
+  const fixLcov = fs.existsSync(fixtureCov) ? fs.readFileSync(fixtureCov, 'utf8') : '';
+  const merged = (prefix ? filterLcov(mainLcov, (sf) => !sf.startsWith(prefix)) : '') + fixLcov;
+  fs.writeFileSync(covFile, merged);
+  try { fs.rmSync(fixtureCov, { force: true }); } catch { /* best-effort cleanup */ }
+  return { created: true, file: covFile };
+}
+
+/** Run sonar-scanner in Docker; handles linked git worktrees and omits branch arg on Free SonarQube Cloud. */
+export function runScannerInDocker({
+  dir,
+  branch,
+  hostUrl,
+  organization,
+  projectKey,
+  branchAnalysis = false,
+  mainRepoRoot,
+  subdir,
+  env = process.env,
+  spawnImpl = spawnSync,
+  skipCoverage = false,
+}) {
+  const absDir = path.resolve(dir);
+  const cov = skipCoverage ? { created: false } : ensureCoverageReport({ dir: absDir, mainRepoRoot, subdir, env, spawnImpl });
   const uidArgs = typeof process.getuid === 'function' && typeof process.getgid === 'function'
     ? ['-u', `${process.getuid()}:${process.getgid()}`]
     : [];
+  const gitCommonDir = resolveGitCommonDir(absDir, { spawnImpl });
+  const mountArgs = ['-v', `${absDir}:${absDir}`, '-w', absDir];
+  if (gitCommonDir && path.resolve(gitCommonDir) !== path.join(absDir, '.git')) {
+    mountArgs.push('-v', `${gitCommonDir}:${gitCommonDir}:ro`);
+  }
   const args = [
     'run', '--rm', ...uidArgs,
     '-e', 'SONAR_TOKEN',
     '-e', `SONAR_HOST_URL=${hostUrl}`,
     '-e', 'SONAR_USER_HOME=/tmp/.sonar',
-    '-v', `${dir}:/usr/src`,
+    ...mountArgs,
     'sonarsource/sonar-scanner-cli',
+    `-Dsonar.projectBaseDir=${absDir}`,
     `-Dsonar.organization=${organization}`,
     `-Dsonar.projectKey=${projectKey}`,
-    '-Dsonar.working.directory=/usr/src/.scannerwork',
+    `-Dsonar.working.directory=${absDir}/.scannerwork`,
   ];
+  if (!gitCommonDir) args.push('-Dsonar.scm.disabled=true');
   if (branchAnalysis && branch) args.push(`-Dsonar.branch.name=${branch}`);
-  const res = spawnSync('docker', args, { env: { PATH: env.PATH, HOME: env.HOME, SONAR_TOKEN: env.SONAR_TOKEN }, encoding: 'utf8', timeout: 15 * 60_000 });
-  const scannerWork = path.join(dir, '.scannerwork');
-  const reportTask = path.join(scannerWork, 'report-task.txt');
-  const text = fs.existsSync(reportTask) ? fs.readFileSync(reportTask, 'utf8') : '';
-  try { fs.rmSync(scannerWork, { recursive: true, force: true }); } catch {}
-  if (res.status !== 0) {
-    const tail = redact(`${res.stderr ?? ''}
-${res.stdout ?? ''}`.trim().slice(-400), env.SONAR_TOKEN);
-    throw new SonarApiError(`sonar-scanner exited ${res.status}${tail ? `: ${tail}` : ''}`);
+  const scannerWork = path.join(absDir, '.scannerwork');
+  try {
+    const res = spawnImpl('docker', args, { env: { PATH: env.PATH, HOME: env.HOME, SONAR_TOKEN: env.SONAR_TOKEN }, encoding: 'utf8', timeout: 15 * 60_000 });
+    const reportTask = path.join(scannerWork, 'report-task.txt');
+    const text = fs.existsSync(reportTask) ? fs.readFileSync(reportTask, 'utf8') : '';
+    if (res.status !== 0) {
+      const detail = extractScannerError(res.stderr, res.stdout, env.SONAR_TOKEN);
+      throw new SonarApiError(`sonar-scanner exited ${res.status}${detail ? `: ${detail}` : ''}`);
+    }
+    return /ceTaskId=(\S+)/.exec(text)?.[1];
+  } finally {
+    try { fs.rmSync(scannerWork, { recursive: true, force: true }); } catch { /* best-effort cleanup */ }
+    if (cov.created) {
+      try { fs.rmSync(path.join(absDir, 'coverage'), { recursive: true, force: true }); } catch { /* best-effort cleanup */ }
+    }
   }
-  return /ceTaskId=(\S+)/.exec(text)?.[1];
 }
 
-export function createSonarAdapter(cfg, { env = process.env, fetchImpl } = {}) {
+export function createSonarAdapter(cfg, { env = process.env, fetchImpl, spawnImpl } = {}) {
   if (cfg.sonar.mode === 'live') {
     const client = new SonarClient({ hostUrl: cfg.sonar.hostUrl, token: env.SONAR_TOKEN, organization: cfg.sonar.organization, projectKey: cfg.sonar.projectKey, fetchImpl });
     const branchAnalysis = Boolean(cfg.sonar.branchAnalysis);
     return {
       mode: 'live',
-      async baseline({ branch, subdir } = {}) {
+      async baseline({ dir, repoRoot, mainRepoRoot, subdir, branch, sync = false } = {}) {
         const qBranch = branchAnalysis ? branch : undefined;
+        if (sync && !branchAnalysis && (repoRoot || dir)) {
+          const ceTaskId = runScannerInDocker({
+            dir: repoRoot || dir,
+            branch: qBranch,
+            hostUrl: cfg.sonar.hostUrl,
+            organization: cfg.sonar.organization,
+            projectKey: cfg.sonar.projectKey,
+            branchAnalysis,
+            mainRepoRoot: mainRepoRoot || repoRoot,
+            subdir,
+            env,
+            spawnImpl,
+          });
+          await client.pollQualityGate({ ceTaskId, branch: qBranch, intervalMs: cfg.sonar.pollIntervalMs, timeoutMs: cfg.sonar.pollTimeoutMs });
+        }
         const [issues, hotspots] = await Promise.all([client.issues({ branch: qBranch }), client.hotspots({ branch: qBranch })]);
         return scopeIssuesToSubdir([...issues, ...hotspots], subdir);
       },
-      async analyze({ dir, repoRoot, subdir, branch, baseIssues, targetIssueKeys }) {
+      async analyze({ dir, repoRoot, mainRepoRoot, subdir, branch, baseIssues, targetIssueKeys }) {
         const scanDir = repoRoot || dir;
         const qBranch = branchAnalysis ? branch : undefined;
-        const ceTaskId = runScannerInDocker({ dir: scanDir, branch: qBranch, hostUrl: cfg.sonar.hostUrl, organization: cfg.sonar.organization, projectKey: cfg.sonar.projectKey, branchAnalysis, env });
+        const ceTaskId = runScannerInDocker({
+          dir: scanDir,
+          branch: qBranch,
+          hostUrl: cfg.sonar.hostUrl,
+          organization: cfg.sonar.organization,
+          projectKey: cfg.sonar.projectKey,
+          branchAnalysis,
+          mainRepoRoot,
+          subdir,
+          env,
+          spawnImpl,
+        });
         const gate = await client.pollQualityGate({ ceTaskId, branch: qBranch, intervalMs: cfg.sonar.pollIntervalMs, timeoutMs: cfg.sonar.pollTimeoutMs });
         const head = scopeIssuesToSubdir([...await client.issues({ branch: qBranch }), ...await client.hotspots({ branch: qBranch })], subdir);
         const local = evaluateLocalGate({ baseIssues, headIssues: head, targetIssueKeys });
