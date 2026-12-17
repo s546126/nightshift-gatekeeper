@@ -41,6 +41,7 @@ export function loadConfig(env = process.env, overrides = {}) {
       projectKey: env.SONAR_PROJECT_KEY ?? '',
       tokenPresent: Boolean(env.SONAR_TOKEN),
       pollIntervalMs: int(env.NS_SONAR_POLL_MS, 5_000),
+      branchAnalysis: overrides.sonarBranchAnalysis ?? (env.NS_SONAR_BRANCH_ANALYSIS === '1'),
       pollTimeoutMs: int(env.NS_SONAR_POLL_TIMEOUT_MS, 10 * 60_000),
     },
   };

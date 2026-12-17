@@ -13,6 +13,7 @@
 #   gets one JSON line per watchdog decision
 # No epoch starts after the deadline; an epoch already running is allowed to finish.
 set -uo pipefail
+export PATH="$HOME/.local/bin:$PATH"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SHIFT_SECONDS="${NS_SHIFT_SECONDS:-21600}"

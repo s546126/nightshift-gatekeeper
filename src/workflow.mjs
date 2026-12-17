@@ -125,7 +125,7 @@ export class NightShift {
     return this.ledger.once(keys.triage(cfg.epochId), async () => {
       const { repoRoot, subdir } = this.target();
       const baseSha = gk.headSha(repoRoot);
-      const issues = await this.sonar.baseline({ dir: cfg.target, branch: undefined });
+      const issues = await this.sonar.baseline({ dir: cfg.target, repoRoot, subdir, branch: undefined });
       const flaky = await this.flaky(cfg.target);
       this.log('triage.done', { issues: issues.length, flakyTests: flaky.flakyTests.length, stability: percent(flaky.stability) });
       return { baseSha, subdir, sonarMode: this.sonar.mode, issues, flaky, at: isoNow() };
@@ -186,7 +186,7 @@ export class NightShift {
         const workDir = this.workDirOf(wtDir);
         const flaky = await this.flaky(workDir);
         const targetIssueKeys = ticket.issues.map((i) => i.key);
-        const gate = await this.sonar.analyze({ dir: workDir, branch: last.fix.branch, baseIssues: t.issues, targetIssueKeys });
+        const gate = await this.sonar.analyze({ dir: workDir, repoRoot: wtDir, subdir: t.subdir, branch: last.fix.branch, baseIssues: t.issues, targetIssueKeys });
         // Flakes that pre-date this ticket and belong to other tickets are tracked, not blamed here.
         const foreign = new Set(t.flaky.flakyTests.filter((name) => !ticket.tests.includes(name)));
         const ownFailures = Object.entries(flaky.perTest).filter(([name, s]) => s.fail > 0 && !foreign.has(name));
@@ -276,7 +276,7 @@ export class NightShift {
         } else applied.push({ ticket: r.ticket, ok: true });
       }
       const flaky = await this.flaky(this.workDirOf(wtDir));
-      const issuesAfter = await this.sonar.baseline({ dir: this.workDirOf(wtDir) });
+      const issuesAfter = await this.sonar.baseline({ dir: this.workDirOf(wtDir), subdir: t.subdir });
       this.log('integration.done', { stability: percent(flaky.stability), applied: applied.length });
       return { applied, headSha: gk.headSha(wtDir), stability: flaky.stability, flaky, issuesAfter: issuesAfter.length, issuesAfterList: issuesAfter };
     });

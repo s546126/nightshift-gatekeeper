@@ -61,7 +61,7 @@ export function tirionProfile({ cfg, ticket, tryN, workDir }) {
     name: 'tirion --prompt',
     runtime: 'code-agent',
     command: cfg.tirionBin,
-    args: ['--prompt', '-', '--mode', 'build', '--access', 'workspace', '--no-subagents', '-C', workDir, '--session-id', sessionId],
+    args: ['--prompt', '-', '--mode', 'build', '--access', 'workspace', '--prompt-permission-mode', 'auto-approve-ask', '--no-subagents', '-C', workDir, '--session-id', sessionId],
     cwd: workDir,
     timeoutMs: cfg.fixTimeoutMs,
     env: { NO_COLOR: '1' },

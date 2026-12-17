@@ -286,32 +286,66 @@ export function evaluateLocalGate({ baseIssues, headIssues, targetIssueKeys = []
 
 /* ------------------------------------------------------------------ adapter */
 
-/** Run sonar-scanner in Docker for one branch; returns the compute engine task id. */
-export function runScannerInDocker({ dir, branch, hostUrl, organization, projectKey, env = process.env }) {
-  const args = ['run', '--rm', '-e', 'SONAR_TOKEN', '-e', `SONAR_HOST_URL=${hostUrl}`, '-v', `${dir}:/usr/src`, 'sonarsource/sonar-scanner-cli',
-    `-Dsonar.organization=${organization}`, `-Dsonar.projectKey=${projectKey}`, `-Dsonar.branch.name=${branch}`];
+export function scopeIssuesToSubdir(issues, subdir) {
+  if (!subdir) return issues;
+  const prefix = `${subdir.replace(/^\/+|\/+$/g, '')}/`;
+  return issues
+    .filter((i) => i.file && i.file.startsWith(prefix))
+    .map((i) => ({ ...i, file: i.file.slice(prefix.length) }));
+}
+
+/** Run sonar-scanner in Docker; omits branch arg on Free SonarQube Cloud unless branchAnalysis is enabled. */
+export function runScannerInDocker({ dir, branch, hostUrl, organization, projectKey, branchAnalysis = false, env = process.env }) {
+  const uidArgs = typeof process.getuid === 'function' && typeof process.getgid === 'function'
+    ? ['-u', `${process.getuid()}:${process.getgid()}`]
+    : [];
+  const args = [
+    'run', '--rm', ...uidArgs,
+    '-e', 'SONAR_TOKEN',
+    '-e', `SONAR_HOST_URL=${hostUrl}`,
+    '-e', 'SONAR_USER_HOME=/tmp/.sonar',
+    '-v', `${dir}:/usr/src`,
+    'sonarsource/sonar-scanner-cli',
+    `-Dsonar.organization=${organization}`,
+    `-Dsonar.projectKey=${projectKey}`,
+    '-Dsonar.working.directory=/usr/src/.scannerwork',
+  ];
+  if (branchAnalysis && branch) args.push(`-Dsonar.branch.name=${branch}`);
   const res = spawnSync('docker', args, { env: { PATH: env.PATH, HOME: env.HOME, SONAR_TOKEN: env.SONAR_TOKEN }, encoding: 'utf8', timeout: 15 * 60_000 });
-  if (res.status !== 0) throw new SonarApiError(`sonar-scanner exited ${res.status}`);
-  const reportTask = path.join(dir, '.scannerwork', 'report-task.txt');
+  const scannerWork = path.join(dir, '.scannerwork');
+  const reportTask = path.join(scannerWork, 'report-task.txt');
   const text = fs.existsSync(reportTask) ? fs.readFileSync(reportTask, 'utf8') : '';
+  try { fs.rmSync(scannerWork, { recursive: true, force: true }); } catch {}
+  if (res.status !== 0) {
+    const tail = redact(`${res.stderr ?? ''}
+${res.stdout ?? ''}`.trim().slice(-400), env.SONAR_TOKEN);
+    throw new SonarApiError(`sonar-scanner exited ${res.status}${tail ? `: ${tail}` : ''}`);
+  }
   return /ceTaskId=(\S+)/.exec(text)?.[1];
 }
 
 export function createSonarAdapter(cfg, { env = process.env, fetchImpl } = {}) {
   if (cfg.sonar.mode === 'live') {
     const client = new SonarClient({ hostUrl: cfg.sonar.hostUrl, token: env.SONAR_TOKEN, organization: cfg.sonar.organization, projectKey: cfg.sonar.projectKey, fetchImpl });
+    const branchAnalysis = Boolean(cfg.sonar.branchAnalysis);
     return {
       mode: 'live',
-      async baseline({ branch } = {}) {
-        const [issues, hotspots] = await Promise.all([client.issues({ branch }), client.hotspots({ branch })]);
-        return [...issues, ...hotspots];
+      async baseline({ branch, subdir } = {}) {
+        const qBranch = branchAnalysis ? branch : undefined;
+        const [issues, hotspots] = await Promise.all([client.issues({ branch: qBranch }), client.hotspots({ branch: qBranch })]);
+        return scopeIssuesToSubdir([...issues, ...hotspots], subdir);
       },
-      async analyze({ dir, branch, baseIssues, targetIssueKeys }) {
-        const ceTaskId = runScannerInDocker({ dir, branch, hostUrl: cfg.sonar.hostUrl, organization: cfg.sonar.organization, projectKey: cfg.sonar.projectKey, env });
-        const gate = await client.pollQualityGate({ ceTaskId, branch, intervalMs: cfg.sonar.pollIntervalMs, timeoutMs: cfg.sonar.pollTimeoutMs });
-        const head = [...await client.issues({ branch }), ...await client.hotspots({ branch })];
+      async analyze({ dir, repoRoot, subdir, branch, baseIssues, targetIssueKeys }) {
+        const scanDir = repoRoot || dir;
+        const qBranch = branchAnalysis ? branch : undefined;
+        const ceTaskId = runScannerInDocker({ dir: scanDir, branch: qBranch, hostUrl: cfg.sonar.hostUrl, organization: cfg.sonar.organization, projectKey: cfg.sonar.projectKey, branchAnalysis, env });
+        const gate = await client.pollQualityGate({ ceTaskId, branch: qBranch, intervalMs: cfg.sonar.pollIntervalMs, timeoutMs: cfg.sonar.pollTimeoutMs });
+        const head = scopeIssuesToSubdir([...await client.issues({ branch: qBranch }), ...await client.hotspots({ branch: qBranch })], subdir);
         const local = evaluateLocalGate({ baseIssues, headIssues: head, targetIssueKeys });
-        return { ...gate, stillOpen: local.stillOpen, resolved: local.resolved, newIssues: local.newIssues };
+        const effectiveStatus = gate.status === 'NONE'
+          ? local.status
+          : (gate.status === 'OK' && local.status === 'ERROR' ? 'ERROR' : gate.status);
+        return { ...gate, status: effectiveStatus, rawStatus: gate.status, stillOpen: local.stillOpen, resolved: local.resolved, newIssues: local.newIssues };
       },
     };
   }
