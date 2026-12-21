@@ -3,6 +3,7 @@
 // instructions, and each write must either be fully on disk or not there at all.
 import fs from 'node:fs';
 import path from 'node:path';
+import { artifactPath } from './confined-path.mjs';
 
 export function isoNow() {
   return new Date().toISOString();
@@ -15,13 +16,13 @@ export class RunStore {
   }
 
   file(name) {
-    return path.join(this.runDir, name);
+    return artifactPath(this.runDir, name);
   }
 
   /** Write JSON atomically: `<name>.tmp` + fsync, then rename over `<name>`. */
   writeAtomic(name, value) {
     const target = this.file(name);
-    const tmp = `${target}.tmp`;
+    const tmp = this.file(`${name}.tmp`);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     const fd = fs.openSync(tmp, 'w');
     try {

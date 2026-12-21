@@ -71,7 +71,7 @@ import { makeDrillTarget } from './src/lib/drill-target.mjs';
 console.log(makeDrillTarget(process.argv[2]));
 EOF
 )
-NS_TARGET="$NS_TARGET" NS_LOG_DIR="$smoke/runs" NS_FIXER=mock NS_SONAR_MODE=offline \
+NS_WORKSPACE_ROOT="$smoke" NS_TARGET="$NS_TARGET" NS_LOG_DIR="$smoke/runs" NS_FIXER=mock NS_SONAR_MODE=offline \
   NS_SHIFT_SECONDS=20 NS_RESTART_DELAY=0 NS_DRILL_KILL_AT_SEC=0 NS_DRILL_POLL_MS=25 \
   NS_MOCK_FIXER_DELAY_MS=600 NS_FLAKY_RUNS=5 npm run shift
 ```
@@ -88,10 +88,17 @@ node src/cli.mjs report        --run-dir DIR [--out DIR]
 node src/cli.mjs drill-sigkill [DRILL_DIR]
 ```
 
+`--run-dir`, `--target` (including saved targets), and `--out` must be within the checkout by
+default. Set `NS_WORKSPACE_ROOT` in the operator's environment to an existing, dedicated directory
+for external targets and runs. Use a workspace that untrusted local users cannot write to: these
+checks reject links and out-of-root paths, but are not an OS sandbox for the fixer or target tests.
+Custom drill destinations must not already exist. The optional PR command requires system `gh`
+at `/usr/bin/gh`.
+
 ## The proving ground: `target-fixture/`
 
-A tiny shop backend that is wrong on purpose: `eval`, a hard-coded credential, a shell command built
-by concatenation, `Math.random()` tokens, `==`, an unused variable, an empty `catch`, a cognitive
+A tiny shop backend with planted findings: a synthetic credential (not a real secret), `==`,
+an unused variable, an empty `catch`, a cognitive
 complexity of 46, and **two flaky tests** switched on by environment variables:
 
 * `FIXTURE_FLAKY_CLOCK=1`: deterministic. A clock that ticks per read breaks a double clock read.

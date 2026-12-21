@@ -18,10 +18,18 @@ function redact(text, token) {
   return String(text).split(token).join('***');
 }
 
+function trimSlashes(value, { trimStart = true } = {}) {
+  let start = 0;
+  let end = value.length;
+  while (trimStart && start < end && value[start] === '/') start += 1;
+  while (end > start && value[end - 1] === '/') end -= 1;
+  return value.slice(start, end);
+}
+
 export class SonarClient {
   constructor({ hostUrl = 'https://sonarcloud.io', token, organization, projectKey, fetchImpl = globalThis.fetch } = {}) {
     if (!projectKey) throw new SonarApiError('SONAR_PROJECT_KEY is required for the live client');
-    this.hostUrl = hostUrl.replace(/\/+$/, '');
+    this.hostUrl = trimSlashes(hostUrl, { trimStart: false });
     this.token = token;
     this.organization = organization;
     this.projectKey = projectKey;
@@ -178,11 +186,12 @@ function listSources(root) {
     }
   };
   walk(srcDir);
-  return out.sort();
+  return out.sort((a, b) => a.localeCompare(b, 'en'));
 }
 
 function stripComments(line) {
-  return line.replace(/\/\/.*$/, '');
+  const marker = line.indexOf('//');
+  return marker === -1 ? line : line.slice(0, marker);
 }
 
 /** Cognitive-complexity approximation per top-level function (S3776, threshold 15). */
@@ -288,7 +297,7 @@ export function evaluateLocalGate({ baseIssues, headIssues, targetIssueKeys = []
 
 export function scopeIssuesToSubdir(issues, subdir) {
   if (!subdir) return issues;
-  const prefix = `${subdir.replace(/^\/+|\/+$/g, '')}/`;
+  const prefix = `${trimSlashes(subdir)}/`;
   return issues
     .filter((i) => i.file && i.file.startsWith(prefix))
     .map((i) => ({ ...i, file: i.file.slice(prefix.length) }));
@@ -363,7 +372,7 @@ export function ensureCoverageReport({ dir, mainRepoRoot, subdir = 'target-fixtu
     '--test-reporter=lcov', `--test-reporter-destination=${fixtureCov}`,
     fixtureGlob,
   ], { cwd: dir, env: runEnv, encoding: 'utf8', timeout: 120_000 });
-  const prefix = subdir ? `${subdir.replace(/^\/+|\/+$/g, '')}/` : '';
+  const prefix = subdir ? `${trimSlashes(subdir)}/` : '';
   const mainLcov = fs.existsSync(mainCovFile) ? fs.readFileSync(mainCovFile, 'utf8') : '';
   const fixLcov = fs.existsSync(fixtureCov) ? fs.readFileSync(fixtureCov, 'utf8') : '';
   const merged = (prefix ? filterLcov(mainLcov, (sf) => !sf.startsWith(prefix)) : '') + fixLcov;

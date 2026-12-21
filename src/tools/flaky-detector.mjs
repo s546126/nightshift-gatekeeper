@@ -3,18 +3,30 @@
 // and the child starts from an explicit environment, never the host's.
 import { spawn } from 'node:child_process';
 
-const TAP_RESULT = /^\s*(not ok|ok)\s+\d+\s+-\s+(.+?)(\s+#\s*(SKIP|TODO).*)?$/;
+const TAP_RESULT = /^(not ok|ok)\s+\d+\s+-\s+/;
+
+function hasTapDirective(name) {
+  for (let hash = name.indexOf('#'); hash !== -1; hash = name.indexOf('#', hash + 1)) {
+    if (hash === 0 || name[hash - 1].trim() !== '') continue;
+    let start = hash + 1;
+    while (start < name.length && name[start].trim() === '') start += 1;
+    if (name.startsWith('SKIP', start) || name.startsWith('TODO', start)) return true;
+  }
+  return false;
+}
 
 /** Parse node:test TAP output into { name: passed } for leaf and top-level tests. */
 export function parseTap(text) {
   const results = {};
-  for (const line of text.split('\n')) {
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.trimStart();
     const m = TAP_RESULT.exec(line);
-    if (!m || m[4]) continue;
-    const name = m[2].trim();
-    if (/^(file|test)$/.test(name) || /\.test\.m?js$/.test(name)) continue;
-    // a test that ever fails within one run counts as failed for that run
-    results[name] = (results[name] ?? true) && m[1] === 'ok';
+    if (!m) continue;
+    const name = line.slice(m[0].length).trim();
+    if (!name || hasTapDirective(name) || /^(file|test)$/.test(name) || /\.test\.m?js$/.test(name)) continue;
+    // A test that ever fails within one run counts as failed for that run.
+    const passed = (!Object.hasOwn(results, name) || results[name]) && m[1] === 'ok';
+    Object.defineProperty(results, name, { value: passed, writable: true, enumerable: true, configurable: true });
   }
   return results;
 }
@@ -45,7 +57,7 @@ export async function detectFlaky({ cwd, runs = 10, command = ['node', '--test',
   const cmd = command.includes('--test-reporter=tap') || command[0] !== 'node'
     ? command
     : [command[0], command[1], '--test-reporter=tap', ...command.slice(2)];
-  const perTest = {};
+  const perTest = Object.create(null);
   const failingRunIndexes = [];
   let passedRuns = 0;
   for (let i = 0; i < runs; i += 1) {
@@ -64,7 +76,7 @@ export async function detectFlaky({ cwd, runs = 10, command = ['node', '--test',
       perTest['<suite did not run>'].fail += 1;
     }
   }
-  const flakyTests = Object.entries(perTest).filter(([, s]) => s.fail > 0 && s.pass > 0).map(([n]) => n).sort();
-  const brokenTests = Object.entries(perTest).filter(([, s]) => s.fail > 0 && s.pass === 0).map(([n]) => n).sort();
-  return { runs, passedRuns, stability: runs ? passedRuns / runs : 0, perTest, flakyTests, brokenTests, failingRunIndexes };
+  const flakyTests = Object.entries(perTest).filter(([, s]) => s.fail > 0 && s.pass > 0).map(([n]) => n).sort((a, b) => a.localeCompare(b, 'en'));
+  const brokenTests = Object.entries(perTest).filter(([, s]) => s.fail > 0 && s.pass === 0).map(([n]) => n).sort((a, b) => a.localeCompare(b, 'en'));
+  return { runs, passedRuns, stability: runs ? passedRuns / runs : 0, perTest: { ...perTest }, flakyTests, brokenTests, failingRunIndexes };
 }

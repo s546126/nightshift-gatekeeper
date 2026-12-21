@@ -95,7 +95,10 @@ export async function runFixer({ cfg, ticket, tryN, workDir, feedback, idempoten
     const done = await supervisor.wait(started.id);
     const r = done.result ?? {};
     const stdout = String(r.stdout ?? '');
-    const needsHuman = /^NEEDS_HUMAN:\s*(.+)$/m.exec(stdout)?.[1] ?? null;
+    const prefix = 'NEEDS_HUMAN:';
+    const stdoutLines = stdout.split('\n');
+    const needsHuman = stdoutLines.filter((line) => line.startsWith(prefix))
+      .map((line) => line.slice(prefix.length).trim()).find(Boolean) ?? null;
     return {
       fixer: profile.id,
       status: done.status,
@@ -103,7 +106,7 @@ export async function runFixer({ cfg, ticket, tryN, workDir, feedback, idempoten
       timedOut: Boolean(r.timedOut),
       durationMs: r.durationMs ?? null,
       needsHuman,
-      summary: stdout.split('\n').filter(Boolean).slice(-6).join('\n').slice(0, 1_200),
+      summary: stdoutLines.filter(Boolean).slice(-6).join('\n').slice(0, 1_200),
       stderrTail: String(r.stderr ?? '').split('\n').filter(Boolean).slice(-4).join('\n').slice(0, 600),
       sandbox: { mode: policy.mode, inheritEnv: policy.inheritEnv, envAllow: policy.secretEnv },
     };

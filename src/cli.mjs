@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { loadConfig, PROJECT_ROOT } from './config.mjs';
 import { NightShift, pidAlive } from './workflow.mjs';
 import { buildMorningReport } from './report/build-morning-report.mjs';
+import { artifactPath, confinedPath, PathPolicyError, workspaceRoot } from './lib/confined-path.mjs';
 
 const USAGE = `usage: node src/cli.mjs <command> [options]
 
@@ -26,33 +27,51 @@ options
   --out DIR                report output directory (report command)
 `;
 
-const { values, positionals } = parseArgs({
-  allowPositionals: true,
-  options: {
-    'run-dir': { type: 'string' },
-    target: { type: 'string' },
-    fixer: { type: 'string' },
-    sonar: { type: 'string' },
-    'flaky-runs': { type: 'string' },
-    'max-tries': { type: 'string' },
-    'step-delay-ms': { type: 'string' },
-    'mock-fixer-delay-ms': { type: 'string' },
-    out: { type: 'string' },
-    help: { type: 'boolean', short: 'h' },
-  },
-});
+const options = {
+  'run-dir': { type: 'string' },
+  target: { type: 'string' },
+  fixer: { type: 'string' },
+  sonar: { type: 'string' },
+  'flaky-runs': { type: 'string' },
+  'max-tries': { type: 'string' },
+  'step-delay-ms': { type: 'string' },
+  'mock-fixer-delay-ms': { type: 'string' },
+  out: { type: 'string' },
+  help: { type: 'boolean', short: 'h' },
+};
 
+function readArguments() {
+  try {
+    return parseArgs({ allowPositionals: true, options });
+  } catch {
+    process.stderr.write('Invalid nightshift arguments; see --help\n');
+    process.exit(2);
+  }
+}
+
+const { values, positionals } = readArguments();
 const command = positionals[0];
 if (values.help || !command) {
   process.stdout.write(USAGE);
   process.exit(command ? 0 : 2);
 }
 
-function configFor(runDir, { fromSaved }) {
-  const saved = fromSaved ? JSON.parse(fs.readFileSync(path.join(runDir, 'run-config.json'), 'utf8')) : {};
-  return loadConfig(process.env, {
+function workspacePath(root, input, options) {
+  if (typeof input !== 'string' || !input) throw new PathPolicyError('Invalid workspace path');
+  return confinedPath(root, path.resolve(input), options);
+}
+
+function configFor(root, runDir, { fromSaved }) {
+  const saved = fromSaved ? JSON.parse(fs.readFileSync(artifactPath(runDir, 'run-config.json'), 'utf8')) : {};
+  const target = workspacePath(root, values.target ?? saved.target ?? process.env.NS_TARGET ?? path.join(PROJECT_ROOT, 'target-fixture'), { allowRoot: true });
+  const relative = path.relative(runDir, target);
+  if (!relative || (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith(`..${path.sep}`))) {
+    throw new PathPolicyError('The target cannot be inside the run directory');
+  }
+  if (!fs.statSync(target, { throwIfNoEntry: false })?.isDirectory()) throw new PathPolicyError('Expected an existing target directory');
+  const cfg = loadConfig(process.env, {
     runDir,
-    target: values.target ?? saved.target,
+    target,
     epochId: saved.epochId,
     fixer: values.fixer ?? saved.fixer,
     sonarMode: values.sonar ?? saved.sonarMode,
@@ -61,45 +80,53 @@ function configFor(runDir, { fromSaved }) {
     stepDelayMs: values['step-delay-ms'] ?? saved.stepDelayMs,
     mockFixerDelayMs: values['mock-fixer-delay-ms'] ?? saved.mockFixerDelayMs,
   });
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(cfg.epochId)) throw new PathPolicyError('Invalid epoch identifier');
+  return { ...cfg, workspaceRoot: root };
 }
 
-const runDir = path.resolve(values['run-dir'] ?? path.join(PROJECT_ROOT, 'runs', 'current'));
-
-function prepareResume() {
-  const missing = ['run-config.json', 'checkpoint.json'].filter((name) => !fs.existsSync(path.join(runDir, name)));
-  const cfg = configFor(runDir, { fromSaved: !missing.includes('run-config.json') });
+function prepareResume(root, runDir) {
+  const missing = ['run-config.json', 'checkpoint.json'].filter((name) => !fs.existsSync(artifactPath(runDir, name)));
+  const cfg = configFor(root, runDir, { fromSaved: !missing.includes('run-config.json') });
   if (missing.length === 0) return { cfg, action: 'resume' };
 
   if (fs.existsSync(runDir)) {
-    const pidFile = path.join(runDir, 'run.pid');
+    const pidFile = artifactPath(runDir, 'run.pid');
     const pid = fs.existsSync(pidFile) ? Number(fs.readFileSync(pidFile, 'utf8').trim()) : 0;
-    if (Number.isSafeInteger(pid) && pid > 0 && pidAlive(pid)) throw new Error(`run is still alive in pid ${pid}`);
-    const archive = fs.mkdtempSync(`${runDir}.incomplete-`);
-    fs.renameSync(runDir, path.join(archive, 'run'));
-    console.log(`[nightshift] preserved incomplete run in ${archive}`);
+    if (Number.isSafeInteger(pid) && pid > 0 && pidAlive(pid)) throw new PathPolicyError('Run is still alive');
+    if (missing.length === 2 && !fs.existsSync(pidFile)
+        && fs.readdirSync(runDir).some((name) => name !== 'events.jsonl')) {
+      throw new PathPolicyError('Refusing to archive a nonempty directory without run metadata');
+    }
+    const archive = fs.mkdtempSync(confinedPath(root, `${runDir}.incomplete-`));
+    fs.renameSync(runDir, artifactPath(archive, 'run'));
+    console.log('[nightshift] preserved incomplete run in a sibling archive');
   }
   console.log(`[nightshift] cannot resume: missing ${missing.join(', ')}; restarting with start`);
   return { cfg, action: 'start' };
 }
 
 async function main() {
+  const root = workspaceRoot(PROJECT_ROOT);
+  const runDir = workspacePath(root, values['run-dir'] ?? path.join(root, 'runs', 'current'));
   switch (command) {
     case 'start':
     case 'resume': {
       const { cfg, action } = command === 'resume'
-        ? prepareResume()
-        : { cfg: configFor(runDir, { fromSaved: false }), action: 'start' };
+        ? prepareResume(root, runDir)
+        : { cfg: configFor(root, runDir, { fromSaved: false }), action: 'start' };
       const ns = new NightShift(cfg);
       fs.mkdirSync(runDir, { recursive: true });
-      fs.writeFileSync(path.join(runDir, 'run.pid'), `${process.pid}\n`);
-      console.log(`[nightshift] ${action} epoch=${cfg.epochId} pid=${process.pid} fixer=${cfg.fixer} sonar=${ns.sonar.mode}`);
+      fs.writeFileSync(artifactPath(runDir, 'run.pid'), `${process.pid}\n`);
+      console.log(action === 'start' ? '[nightshift] start' : '[nightshift] resume');
       const out = action === 'start' ? await ns.start() : await ns.resume();
-      console.log(`[nightshift] ${action} finished: ${out.status}${out.alreadyDone ? ' (already done)' : ''}`);
-      return out.status === 'succeeded' ? 0 : 1;
+      const succeeded = out.status === 'succeeded';
+      console.log(`[nightshift] ${action} finished: ${succeeded ? 'succeeded' : 'failed'}${out.alreadyDone ? ' (already done)' : ''}`);
+      return succeeded ? 0 : 1;
     }
     case 'report': {
-      const res = buildMorningReport({ runDir, outDir: values.out ? path.resolve(values.out) : undefined });
-      console.log(`[nightshift] report: ${res.html}\n[nightshift] briefing: ${res.script}`);
+      const outDir = values.out === undefined ? undefined : workspacePath(root, values.out);
+      buildMorningReport({ runDir, outDir });
+      console.log('[nightshift] morning report and briefing written');
       return 0;
     }
     case 'drill-sigkill': {
@@ -113,6 +140,6 @@ async function main() {
 }
 
 main().then((code) => process.exit(code), (err) => {
-  console.error(`[nightshift] error: ${err.message}`);
+  console.error(err instanceof PathPolicyError ? `[nightshift] ${err.message}` : '[nightshift] command failed');
   process.exit(1);
 });

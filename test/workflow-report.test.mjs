@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { loadConfig } from '../src/config.mjs';
 import { NightShift, SUPERSTEPS } from '../src/workflow.mjs';
 import { makeDrillTarget } from '../src/lib/drill-target.mjs';
@@ -56,6 +57,12 @@ test('morning report: five modules, zero external resources, honest drill banner
   const html = fs.readFileSync(path.join(runDir, 'reports', 'morning-report.html'), 'utf8');
   for (const id of ['m1', 'm2', 'm3', 'm4', 'm5']) assert.ok(html.includes(`id="${id}"`), id);
   assert.ok(html.includes('speechSynthesis') && html.includes('SpeechSynthesisUtterance'));
+  assert.doesNotMatch(html, /unsafe-inline/);
+  for (const tag of ['script', 'style']) {
+    const content = html.split(`<${tag}>`)[1].split(`</${tag}>`)[0];
+    const hash = createHash('sha256').update(content).digest('base64');
+    assert.ok(html.includes(`${tag}-src 'sha256-${hash}'`));
+  }
   assert.doesNotMatch(html, /\b(src|href)\s*=\s*["']?(https?:)?\/\//i);
   assert.doesNotMatch(html, /url\(\s*["']?(https?:)?\/\//i);
   assert.doesNotMatch(html, /@import/i);

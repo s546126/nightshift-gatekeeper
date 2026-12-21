@@ -80,26 +80,73 @@ if (mode === 'resume') {
   for (const file of ['ready-to-kill', 'run-config.json', 'checkpoint.json']) assert.ok(fs.existsSync(path.join(killedDir, file)), file);
 });
 
-for (const missing of ['run-config.json', 'checkpoint.json']) {
-  test(`CLI resume starts cleanly when ${missing} is missing`, (t) => {
+test('CLI rejects out-of-workspace paths and links without disclosing them', (t) => {
+  const dir = sandbox(t, 'cli-boundary');
+  const workspace = path.join(dir, 'workspace');
+  const outside = path.join(dir, 'workspace-private');
+  fs.mkdirSync(workspace);
+  fs.mkdirSync(outside);
+  fs.symlinkSync(outside, path.join(workspace, 'linked-dir'));
+  const runDir = path.join(workspace, 'run');
+  fs.mkdirSync(runDir);
+  const saved = path.join(runDir, 'run-config.json');
+  fs.writeFileSync(saved, JSON.stringify({ target: outside }));
+  for (const args of [
+    ['resume', '--run-dir', outside],
+    ['resume', '--run-dir', path.join(workspace, 'linked-dir', 'run')],
+    ['resume', '--run-dir', runDir],
+    ['start', '--run-dir', path.join(workspace, 'new'), '--target', outside],
+    ['report', '--run-dir', runDir, '--out', outside],
+    ['report', '--run-dir', ''],
+  ]) {
+    const result = spawnSync(process.execPath, ['src/cli.mjs', ...args], {
+      cwd: root, env: { ...process.env, NS_WORKSPACE_ROOT: workspace }, encoding: 'utf8',
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /workspace|Invalid workspace path/);
+    assert.ok(!`${result.stdout}${result.stderr}`.includes(dir));
+  }
+  assert.deepEqual(fs.readdirSync(outside), []);
+  assert.deepEqual(fs.readdirSync(runDir), ['run-config.json']);
+});
+
+test('the standalone drill never replaces an existing destination', (t) => {
+  const dir = sandbox(t, 'drill-existing');
+  const existing = path.join(dir, "already ' here");
+  fs.mkdirSync(existing);
+  const sentinel = path.join(existing, 'keep');
+  fs.writeFileSync(sentinel, 'unchanged');
+  const result = spawnSync(process.execPath, ['scripts/verify-sigkill-resume.mjs', existing], {
+    cwd: root, env: { ...process.env, NS_WORKSPACE_ROOT: dir }, encoding: 'utf8',
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /select a new directory inside the workspace/);
+  assert.equal(fs.readFileSync(sentinel, 'utf8'), 'unchanged');
+});
+
+for (const missing of ['run-config.json', 'checkpoint.json', 'run-config.json, checkpoint.json']) {
+  test(`CLI resume starts cleanly with missing ${missing}`, (t) => {
     const dir = sandbox(t, 'restart');
     const target = makeDrillTarget(dir);
     const runDir = path.join(dir, 'run');
     fs.mkdirSync(runDir);
     if (missing === 'checkpoint.json') {
       fs.writeFileSync(path.join(runDir, 'run-config.json'), JSON.stringify({ target, epochId: 'ep-restart', fixer: 'mock', sonarMode: 'offline', flakyRuns: 5 }));
-    } else {
+    } else if (missing === 'run-config.json') {
       fs.writeFileSync(path.join(runDir, 'checkpoint.json'), '{}');
     }
-    fs.writeFileSync(path.join(runDir, 'effects.jsonl'), '{"key":"triage:ep-restart","status":"started"}\n');
+    const partial = missing.includes(',') ? 'events.jsonl' : 'effects.jsonl';
+    fs.writeFileSync(path.join(runDir, partial), '{"kind":"watchdog.exit","key":"triage:ep-restart","status":"started"}\n');
     const output = run(process.execPath, ['src/cli.mjs', 'resume', '--run-dir', runDir], {
-      NS_TARGET: target, NS_EPOCH_ID: 'ep-restart', NS_FIXER: 'mock', NS_SONAR_MODE: 'offline', NS_FLAKY_RUNS: '5',
+      NS_WORKSPACE_ROOT: dir, NS_TARGET: target, NS_EPOCH_ID: 'ep-restart', NS_FIXER: 'mock', NS_SONAR_MODE: 'offline', NS_FLAKY_RUNS: '5',
     });
     assert.ok(output.includes(`missing ${missing}; restarting with start`));
     assert.match(output, /start finished: succeeded/);
     const archive = fs.readdirSync(dir).find((name) => name.startsWith('run.incomplete-'));
     assert.ok(archive);
-    assert.ok(fs.existsSync(path.join(dir, archive, 'run', 'effects.jsonl')));
+    assert.ok(fs.existsSync(path.join(dir, archive, 'run', partial)));
     assert.equal(JSON.parse(fs.readFileSync(path.join(runDir, 'run-state.json'), 'utf8')).status, 'succeeded');
   });
 }

@@ -4,7 +4,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 import { RunStore } from '../lib/run-store.mjs';
+import { artifactPath } from '../lib/confined-path.mjs';
 
 const TEMPLATE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'template.html');
 
@@ -178,10 +180,17 @@ function escapeJsonForHtml(value) {
 }
 
 export function renderHtml(data) {
-  const template = fs.readFileSync(TEMPLATE, 'utf8');
+  const template = fs.readFileSync(TEMPLATE, 'utf8').replaceAll('\r\n', '\n');
+  const hashBlock = (tag) => {
+    const start = template.indexOf(`<${tag}>`) + tag.length + 2;
+    const end = template.indexOf(`</${tag}>`, start);
+    return `sha256-${createHash('sha256').update(template.slice(start, end)).digest('base64')}`;
+  };
   const title = `NightShift morning report — ${data.meta.epochId}`.replace(/[<>&"]/g, '');
   // function replacers: a diff containing "$'" must not be read as a replacement pattern
-  return template.replace('{{TITLE}}', () => title).replace('/*__NS_DATA__*/null', () => escapeJsonForHtml(data));
+  return template.replace('{{STYLE_HASH}}', () => hashBlock('style'))
+    .replace('{{SCRIPT_HASH}}', () => hashBlock('script'))
+    .replace('{{TITLE}}', () => title).replace('/*__NS_DATA__*/null', () => escapeJsonForHtml(data));
 }
 
 export function renderBriefingMarkdown(data) {
@@ -206,11 +215,11 @@ export function renderBriefingMarkdown(data) {
   ].join('\n');
 }
 
-export function buildMorningReport({ runDir, outDir = path.join(runDir, 'reports') }) {
+export function buildMorningReport({ runDir, outDir = artifactPath(runDir, 'reports') }) {
   const data = collectReportData(runDir);
+  const html = artifactPath(outDir, 'morning-report.html');
+  const script = artifactPath(outDir, 'morning-briefing-script.md');
   fs.mkdirSync(outDir, { recursive: true });
-  const html = path.join(outDir, 'morning-report.html');
-  const script = path.join(outDir, 'morning-briefing-script.md');
   fs.writeFileSync(html, renderHtml(data));
   fs.writeFileSync(script, renderBriefingMarkdown(data));
   return { html, script, data };

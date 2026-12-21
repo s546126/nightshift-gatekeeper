@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Real power-cut drill.
-//  1. start a night shift in a child process (bash -> node, so the shell sees a real exit code)
+//  1. start a night shift in a directly managed Node child, without a shell
 //  2. wait until it is inside tirion_fix with one repair finished and the next one half-written
 //  3. kill -9 the node process: SIGKILL, shell exit status 137
 //  4. run `resume` from the last Omega checkpoint
@@ -10,18 +10,40 @@
 // All files go to .drill-tmp/ (git-ignored). This never writes runs/night-shift.log.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, spawnSync, execFileSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { RunStore, isoNow } from '../src/lib/run-store.mjs';
 import { makeDrillTarget } from '../src/lib/drill-target.mjs';
 import { SUPERSTEPS } from '../src/workflow.mjs';
+import { artifactPath, confinedPath, workspaceRoot } from '../src/lib/confined-path.mjs';
+import { git, tryGit } from '../src/tools/gatekeeper-git.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = path.join(ROOT, 'src', 'cli.mjs');
-const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
-const drillDir = path.resolve(process.argv[2] ?? path.join(ROOT, '.drill-tmp', `sigkill-${stamp}`));
-const runDir = path.join(drillDir, 'run');
+function createDrillDirectory() {
+  const root = workspaceRoot(ROOT);
+  if (process.argv.length > 3) throw new Error('Expected at most one drill directory');
+  if (process.argv[2] !== undefined) {
+    const dir = confinedPath(root, path.resolve(process.argv[2]));
+    fs.mkdirSync(path.dirname(dir), { recursive: true, mode: 0o700 });
+    fs.mkdirSync(dir, { mode: 0o700 }); // Never reuse or remove a caller-selected directory.
+    return dir;
+  }
+  const parent = artifactPath(root, '.drill-tmp');
+  fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
+  return fs.mkdtempSync(artifactPath(parent, 'sigkill-'));
+}
+
+let drillDir;
+try {
+  drillDir = createDrillDirectory();
+} catch {
+  console.error('Cannot create the drill directory: select a new directory inside the workspace');
+  process.exit(1);
+}
+const runDir = artifactPath(drillDir, 'run');
+const env = { ...process.env, NS_WORKSPACE_ROOT: drillDir, NS_OPEN_PR: '0', NS_TEST_COMMAND: 'node --test test/*.test.js' };
 const say = (msg) => console.log(`[drill ${new Date().toISOString()}] ${msg}`);
 const failures = [];
 const check = (ok, label) => {
@@ -29,22 +51,22 @@ const check = (ok, label) => {
   if (!ok) failures.push(label);
 };
 
-fs.rmSync(drillDir, { recursive: true, force: true });
 const target = makeDrillTarget(drillDir);
 const store = new RunStore(runDir);
 const common = ['--run-dir', runDir, '--target', target, '--fixer', 'mock', '--sonar', 'offline', '--flaky-runs', '5'];
 
-say(`drill dir ${path.relative(ROOT, drillDir)}`);
-const startCmd = [process.execPath, CLI, 'start', ...common, '--step-delay-ms', '250', '--mock-fixer-delay-ms', '1500'].map((a) => `'${a}'`).join(' ');
-const shell = spawn('/bin/bash', ['-c', `${startCmd}; exit $?`], { stdio: ['ignore', 'pipe', 'pipe'] });
-shell.stdout.on('data', (d) => process.stdout.write(`  [start] ${d}`));
-shell.stderr.on('data', (d) => process.stdout.write(`  [start:err] ${d}`));
-const shellExit = new Promise((resolve) => shell.on('exit', (code, signal) => resolve({ code, signal })));
+say('starting isolated offline drill');
+const child = spawn(process.execPath, [CLI, 'start', ...common, '--step-delay-ms', '250', '--mock-fixer-delay-ms', '1500'], { env, stdio: 'ignore' });
+let childExited = false;
+const childExit = new Promise((resolve) => {
+  child.once('error', () => { childExited = true; resolve({ code: null, signal: null }); });
+  child.once('exit', (code, signal) => { childExited = true; resolve({ code, signal }); });
+});
 
 // --- wait for the kill point: >=1 fix done, another fix started but not done
 let inFlightKey;
 const deadline = Date.now() + 120_000;
-while (Date.now() < deadline) {
+while (!childExited && Date.now() < deadline) {
   const eff = store.readJsonl('effects.jsonl');
   const done = new Set(eff.filter((e) => e.status === 'done').map((e) => e.key));
   const fixDone = [...done].filter((k) => k.startsWith('fix:'));
@@ -56,36 +78,37 @@ while (Date.now() < deadline) {
   await sleep(40);
 }
 if (!inFlightKey) {
-  shell.kill('SIGKILL');
+  child.kill('SIGKILL');
+  await childExit;
   console.error('drill could not reach the kill point');
   process.exit(1);
 }
 await sleep(400); // let the fixer leave its half-written file behind
-const nodePid = Number(fs.readFileSync(path.join(runDir, 'run.pid'), 'utf8'));
+const nodePid = child.pid;
 const before = {
   calls: store.readJsonl('calls.jsonl'),
   doneKeys: store.readJsonl('effects.jsonl').filter((e) => e.status === 'done').map((e) => e.key),
   checkpoints: store.readJsonl('checkpoints.jsonl').length,
 };
 const finishedBefore = before.calls.filter((c) => c.event === 'finished').map((c) => `${c.nodeId}@${c.superstep}`);
-say(`kill -9 ${nodePid} while ${inFlightKey} is in flight; finished so far: ${finishedBefore.join(', ')}`);
+say('sending SIGKILL during an in-flight repair');
 store.event('drill.kill', { targetPid: nodePid, inFlightKey });
-process.kill(nodePid, 'SIGKILL');
-const killed = await shellExit;
-store.event('process.killed', { childPid: nodePid, signal: 'SIGKILL', exitCode: killed.code, planned: true });
-say(`shell reported exit status ${killed.code}`);
+child.kill('SIGKILL');
+const killed = await childExit;
+const exitCode = killed.signal === 'SIGKILL' ? 137 : killed.code;
+store.event('process.killed', { childPid: nodePid, signal: killed.signal, exitCode, planned: true });
+say(`child exit status: ${exitCode}`);
 
 const ticket = inFlightKey.split(':')[2];
-const wt = path.join(runDir, 'worktrees', ticket);
-const dirtyAfterKill = fs.existsSync(wt) ? execFileSync('git', ['status', '--porcelain'], { cwd: wt, encoding: 'utf8' }).trim() : '';
+if (!/^[a-z][a-z0-9-]{0,79}$/.test(ticket)) throw new Error('Invalid drill ticket');
+const wt = artifactPath(runDir, `worktrees/${ticket}`);
+const dirtyAfterKill = fs.existsSync(wt) ? git(wt, ['status', '--porcelain']) : '';
 say(`worktree of ${ticket} after the kill: ${dirtyAfterKill ? dirtyAfterKill.split('\n').length + ' dirty file(s)' : 'clean'}`);
 await sleep(300);
 
 // --- resume
 say('resume');
-const resume = spawnSync(process.execPath, [CLI, 'resume', '--run-dir', runDir], { encoding: 'utf8' });
-process.stdout.write(resume.stdout.split('\n').filter(Boolean).map((l) => `  [resume] ${l}\n`).join(''));
-if (resume.stderr.trim()) process.stdout.write(resume.stderr.split('\n').filter(Boolean).map((l) => `  [resume:err] ${l}\n`).join(''));
+const resume = spawnSync(process.execPath, [CLI, 'resume', '--run-dir', runDir], { env, stdio: 'ignore' });
 
 // --- assertions
 const calls = store.readJsonl('calls.jsonl');
@@ -95,7 +118,7 @@ const state = store.readJson('run-state.json');
 const count = (arr, pred) => arr.filter(pred).length;
 
 console.log('\nassertions');
-check(killed.code === 137, `killed run exited with 137 (SIGKILL), got ${killed.code}`);
+check(killed.signal === 'SIGKILL', 'the child was terminated by SIGKILL (shell status 137)');
 check(Boolean(dirtyAfterKill), 'the kill left a dirty worktree behind (recovery has something real to clean)');
 check(resume.status === 0 && state?.status === 'succeeded', `resume exited 0 and the run succeeded (exit ${resume.status}, status ${state?.status})`);
 
@@ -121,20 +144,24 @@ const recovery = events.find((e) => e.kind === 'recovery.effect_aborted' && e.ke
 check(Boolean(recovery?.reset) && recovery.reset.dirtyFiles > 0, `recovery reset the dirty worktree to the try's start sha (${recovery?.reset?.dirtyFiles ?? 0} file(s) discarded)`);
 check(events.some((e) => e.kind === 'crash.detected') && events.some((e) => e.kind === 'run.resumed'), 'crash.detected and run.resumed are on the record');
 
-const leftover = spawnSync('git', ['grep', '-l', 'mock-tirion: work in progress', '--', '.'], { cwd: wt, encoding: 'utf8' });
-check(leftover.status !== 0, 'no half-written line survived in the repaired branch');
-const orphan = spawnSync('pgrep', ['-f', 'mock-tirion.mjs'], { encoding: 'utf8' });
-const orphanPids = orphan.stdout.trim().split('\n').filter(Boolean).filter((pid) => {
-  try { return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes(drillDir); } catch { return false; }
+const leftover = tryGit(wt, ['grep', '-l', 'mock-tirion: work in progress', '--', '.']);
+check(!leftover.ok && !leftover.err, 'no half-written line survived in the repaired branch');
+const orphanPids = fs.readdirSync('/proc').filter((pid) => /^[1-9]\d*$/.test(pid)).filter((pid) => {
+  try {
+    const cmdline = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+    if (!cmdline.includes('mock-tirion.mjs')) return false;
+    const cwd = fs.readlinkSync(`/proc/${pid}/cwd`);
+    return cwd === wt || cwd.startsWith(`${wt}/`);
+  } catch { return false; }
 });
 check(orphanPids.length === 0, 'no orphaned fixer process is still running');
 
 const branch = `nightshift/${state.config.epochId}/${ticket}`;
 const fixDoneForTicket = effects.filter((e) => e.status === 'done' && e.key.startsWith(`fix:${state.config.epochId}:${ticket}:`) && e.result?.commitSha).length;
-const commits = Number(execFileSync('git', ['rev-list', '--count', `main..${branch}`], { cwd: target, encoding: 'utf8' }).trim());
+const commits = Number(git(target, ['rev-list', '--count', `main..${branch}`, '--']));
 check(commits === fixDoneForTicket, `branch ${ticket} has one commit per completed try (${commits} commits, ${fixDoneForTicket} tries)`);
 
-const report = path.join(runDir, 'reports', 'morning-report.html');
+const report = artifactPath(runDir, 'reports/morning-report.html');
 const html = fs.existsSync(report) ? fs.readFileSync(report, 'utf8') : '';
 check(html.includes('process.killed') && html.includes('run.resumed'), 'morning report timeline shows the SIGKILL and the resume');
 
@@ -147,7 +174,7 @@ check(integ?.stability === 1, `integration branch re-runs 100% stable (${integ ?
 const table = SUPERSTEPS.map((s) => ({ superstep: s, started: count(calls, (c) => c.nodeId === s && c.event === 'started'), finished: count(calls, (c) => c.nodeId === s && c.event === 'finished') }));
 console.log('\nper-superstep invocations (loop passes counted separately in calls.jsonl):');
 console.table(table);
-const result = { at: isoNow(), drillDir: path.relative(ROOT, drillDir), killedExitCode: killed.code, inFlightKey, finishedBeforeKill: finishedBefore, checkpoints: store.readJsonl('checkpoints.jsonl').length, failures, passed: failures.length === 0 };
-fs.writeFileSync(path.join(drillDir, 'verify-result.json'), `${JSON.stringify(result, null, 2)}\n`);
+const result = { at: isoNow(), drillDir: path.relative(ROOT, drillDir), killedExitCode: exitCode, inFlightKey, finishedBeforeKill: finishedBefore, checkpoints: store.readJsonl('checkpoints.jsonl').length, failures, passed: failures.length === 0 };
+fs.writeFileSync(artifactPath(drillDir, 'verify-result.json'), `${JSON.stringify(result, null, 2)}\n`);
 console.log(failures.length ? `\nDRILL FAILED: ${failures.length} assertion(s)` : '\nDRILL PASSED: SIGKILL (137) -> resume from Omega checkpoint, zero duplicate side effects');
 process.exit(failures.length ? 1 : 0);

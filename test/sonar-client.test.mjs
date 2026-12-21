@@ -14,11 +14,8 @@ test('local rule engine finds exactly the planted findings', () => {
     'javascript:S108@src/format.js',
     'javascript:S1440@src/format.js',
     'javascript:S1481@src/format.js',
-    'javascript:S1523@src/checkout.js',
     'javascript:S2068@src/checkout.js',
-    'javascript:S2245@src/checkout.js',
     'javascript:S3776@src/shipping.js',
-    'javascript:S4721@src/checkout.js',
   ]);
 });
 

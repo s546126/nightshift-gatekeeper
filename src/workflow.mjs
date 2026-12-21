@@ -26,6 +26,7 @@ import { runFixer, killOrphanFixers, fixMarker } from './tools/tirion-worker.mjs
 import * as gk from './tools/gatekeeper-git.mjs';
 import { planRemediation } from './planner.mjs';
 import { buildMorningReport } from './report/build-morning-report.mjs';
+import { artifactPath, confinedPath } from './lib/confined-path.mjs';
 
 export const SUPERSTEPS = ['patrol_triage', 'plan_remediation', 'tirion_fix', 'sonar_qg_verify', 'deliver_or_escalate', 'morning_report'];
 export const WORKFLOW_ID = 'nightshift-gatekeeper';
@@ -43,8 +44,8 @@ export function pidAlive(pid) {
   try {
     process.kill(pid, 0);
     return true;
-  } catch {
-    return false;
+  } catch (err) {
+    return err.code === 'EPERM';
   }
 }
 
@@ -54,7 +55,7 @@ export class NightShift {
     this.store = new RunStore(cfg.runDir);
     this.ledger = new EffectLedger(this.store);
     this.sonar = createSonarAdapter(cfg, { env, fetchImpl });
-    this.wtRoot = path.join(cfg.runDir, 'worktrees');
+    this.wtRoot = this.store.file('worktrees');
   }
 
   log(kind, fields = {}) {
@@ -64,17 +65,21 @@ export class NightShift {
   /* -------------------------------------------------------------- helpers */
 
   target() {
-    this._target ??= gk.locateTarget(this.cfg.target);
+    if (!this._target) {
+      const target = gk.locateTarget(this.cfg.target);
+      if (this.cfg.workspaceRoot) confinedPath(this.cfg.workspaceRoot, target.repoRoot, { allowRoot: true });
+      this._target = target;
+    }
     return this._target;
   }
 
   workDirOf(wtDir) {
     const { subdir } = this.target();
-    return subdir ? path.join(wtDir, subdir) : wtDir;
+    return subdir ? artifactPath(wtDir, subdir) : wtDir;
   }
 
   wtDirOf(ticketKey) {
-    return path.join(this.wtRoot, ticketKey);
+    return this.store.file(path.join('worktrees', ticketKey));
   }
 
   async flaky(cwd) {
@@ -225,7 +230,7 @@ export class NightShift {
     const { cfg } = this;
     const t = this.triage();
     const { repoRoot, subdir } = this.target();
-    const outDir = path.join(cfg.runDir, 'deliveries');
+    const outDir = this.store.file('deliveries');
     fs.mkdirSync(outDir, { recursive: true });
     const results = [];
     for (const ticket of this.plan().tickets) {
@@ -237,7 +242,7 @@ export class NightShift {
           gk.assertDeliverable(last.verdict);
           const diff = gk.diffBetween(repoRoot, t.baseSha, last.fix.commitSha, { subdir });
           const body = [`# ${ticket.title}`, '', `Ticket \`${ticket.key}\`, ${st.tries.length} tr${st.tries.length === 1 ? 'y' : 'ies'}, Quality Gate **${last.verdict.qualityGate}** (${last.verdict.gateSource}), re-runs ${percent(last.verdict.stability)} stable on this branch.`, '', '## Resolved', ...last.verdict.resolved.map((i) => `- ${i.rule} ${i.file}:${i.line} — ${i.message}`), ...ticket.tests.map((x) => `- flaky test: ${x}`), '', '## Diff', '```diff', diff, '```'].join('\n');
-          const bodyFile = path.join(outDir, `${ticket.key}.pr.md`);
+          const bodyFile = artifactPath(outDir, `${ticket.key}.pr.md`);
           fs.writeFileSync(bodyFile, `${body}\n`);
           let pr = { opened: false, reason: 'NS_OPEN_PR not set: branch kept for review' };
           if (cfg.openPr) pr = gk.openDraftPr({ repoRoot, branch, title: `nightshift: ${ticket.title}`, bodyFile, verdict: last.verdict });
@@ -254,7 +259,7 @@ export class NightShift {
           : st.state === 'pending' ? 'No repair was attempted before the run ended.'
             : `Still red after ${st.tries.length} tr${st.tries.length === 1 ? 'y' : 'ies'} (last ${lastTry}).${lastVerdict?.feedback ? `\nLast gate verdict:\n${lastVerdict.feedback}` : ''}${last?.fix.stderrTail ? `\nFixer stderr:\n${last.fix.stderrTail}` : ''}`;
         const postmortem = [`# Escalation: ${ticket.title}`, '', `State: **${st.state}**`, '', '## Why it was not delivered', reason, '', '## Tries', ...st.tries.map((x) => `- try ${x.n}: fixer ${x.fix.status}${x.fix.timedOut ? ' (timed out, killed)' : ''}, commit ${x.fix.commitSha?.slice(0, 12) ?? 'none'}, gate ${x.verdict?.qualityGate ?? 'not run'}, failing re-runs ${x.verdict?.flakyFailures ?? 'n/a'}`), '', '## Findings', ...ticket.issues.map((i) => `- ${i.rule} ${i.severity} ${i.file}:${i.line} — ${i.message}`), ...ticket.tests.map((x) => `- flaky test: ${x}`)].join('\n');
-        const file = path.join(outDir, `${ticket.key}.postmortem.md`);
+        const file = artifactPath(outDir, `${ticket.key}.postmortem.md`);
         fs.writeFileSync(file, `${postmortem}\n`);
         this.log('deliver.escalated', { ticket: ticket.key, state: st.state });
         return { ticket: ticket.key, decision: 'needs_human', state: st.state, reason, quarantined, postmortem: path.relative(cfg.runDir, file) };
@@ -264,7 +269,7 @@ export class NightShift {
     // Integration check: all green repairs together, re-run N times. This is the headline number.
     const integration = await this.ledger.once(keys.deliver(cfg.epochId, 'integration'), async () => {
       const green = results.filter((r) => r.decision === 'ready_to_merge');
-      const wtDir = path.join(this.wtRoot, '_integration');
+      const wtDir = this.wtDirOf('_integration');
       gk.ensureWorktree({ repoRoot, wtDir, branch: gk.branchFor(cfg.epochId, 'integration'), startSha: t.baseSha });
       gk.resetWorktree(wtDir, t.baseSha);
       const applied = [];
@@ -287,7 +292,7 @@ export class NightShift {
     return this.ledger.once(keys.report(this.cfg.epochId), async () => this.writeReport());
   }
 
-  writeReport(outDir = path.join(this.cfg.runDir, 'reports')) {
+  writeReport(outDir = this.store.file('reports')) {
     const res = buildMorningReport({ runDir: this.cfg.runDir, outDir });
     this.log('report.written', { files: [path.relative(this.cfg.runDir, res.html), path.relative(this.cfg.runDir, res.script)] });
     return { html: path.relative(this.cfg.runDir, res.html), script: path.relative(this.cfg.runDir, res.script) };
@@ -366,12 +371,15 @@ export class NightShift {
     const recovered = [];
     for (const open of this.ledger.inFlight()) {
       const meta = open.meta ?? {};
-      const killed = meta.marker ? killOrphanFixers(meta.marker) : [];
+      const wtDir = meta.wtDir ? confinedPath(this.wtRoot, meta.wtDir) : null;
+      const killed = meta.marker === fixMarker(open.key) ? killOrphanFixers(meta.marker) : [];
       let reset = null;
-      if (meta.wtDir && meta.startSha && fs.existsSync(meta.wtDir)) {
-        const dirty = gk.tryGit(meta.wtDir, ['status', '--porcelain']).out;
-        gk.resetWorktree(meta.wtDir, meta.startSha);
-        reset = { wtDir: path.relative(this.cfg.runDir, meta.wtDir), to: meta.startSha, dirtyFiles: dirty ? dirty.split('\n').length : 0 };
+      if (wtDir && /^[a-f0-9]{40}$|^[a-f0-9]{64}$/.test(meta.startSha ?? '') && fs.existsSync(wtDir)) {
+        const { repoRoot } = this.target();
+        if (!gk.isRegisteredWorktree(repoRoot, wtDir)) throw new Error('Recovery worktree does not belong to the target repository');
+        const dirty = gk.tryGit(wtDir, ['status', '--porcelain']).out;
+        gk.resetWorktree(wtDir, meta.startSha);
+        reset = { wtDir: path.relative(this.cfg.runDir, wtDir), to: meta.startSha, dirtyFiles: dirty ? dirty.split('\n').length : 0 };
       }
       this.ledger.abort(open.key, 'process died while this effect was running');
       this.log('recovery.effect_aborted', { key: open.key, killedOrphans: killed.length, reset });

@@ -6,10 +6,7 @@ the SonarQube Quality Gate *and* a 100 % stable re-run of the test suite.
 
 | File | Planted problem | Sonar rule / signal |
 | --- | --- | --- |
-| `src/checkout.js` | `eval` on discount codes | `javascript:S1523` (vulnerability) |
-| `src/checkout.js` | hard-coded credential | `javascript:S2068` (hotspot) |
-| `src/checkout.js` | shell command built by string concatenation | `javascript:S4721` (hotspot) |
-| `src/checkout.js` | `Math.random()` for order tokens | `javascript:S2245` (hotspot) |
+| `src/checkout.js` | synthetic hard-coded credential (not a real secret) | `javascript:S2068` (hotspot) |
 | `src/format.js` | `==`, unused variable, empty `catch` | `S1440`, `S1481`, `S108` (smells) |
 | `src/shipping.js` | deeply nested rules | `javascript:S3776` (cognitive complexity) |
 | `src/session.js` | reads the clock twice per session | flaky test, **deterministic** |

@@ -13,6 +13,19 @@ test('writeAtomic replaces the file and leaves no .tmp behind', () => {
   assert.equal(fs.existsSync(store.file('checkpoint.json.tmp')), false);
 });
 
+test('run artifacts reject external paths, symbolic links and hard links', () => {
+  const dir = tmpDir('store-links');
+  const store = new RunStore(path.join(dir, 'run'));
+  const outside = path.join(dir, 'outside');
+  fs.writeFileSync(outside, 'unchanged');
+  assert.throws(() => store.readJson('../outside'), /inside the configured workspace/);
+  fs.symlinkSync(outside, path.join(dir, 'run', 'checkpoint.json.tmp'));
+  assert.throws(() => store.writeAtomic('checkpoint.json', {}), /Linked workspace paths/);
+  fs.linkSync(outside, path.join(dir, 'run', 'events.jsonl'));
+  assert.throws(() => store.append('events.jsonl', {}), /Linked workspace paths/);
+  assert.equal(fs.readFileSync(outside, 'utf8'), 'unchanged');
+});
+
 test('readJsonl ignores a torn last line from a killed writer', () => {
   const store = new RunStore(tmpDir('store'));
   store.append('effects.jsonl', { key: 'a', status: 'done' });

@@ -8,6 +8,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 
+const GIT = '/usr/bin/git';
+const GH = '/usr/bin/gh';
+const systemEnv = () => ({ ...process.env, PATH: '/usr/bin:/bin' });
+
 export const BOT_IDENTITY = ['-c', 'user.name=NightShift Builder', '-c', 'user.email=builder@users.noreply.github.com'];
 
 export class GateError extends Error {
@@ -18,12 +22,12 @@ export class GateError extends Error {
   }
 }
 
-export function git(cwd, args, opts = {}) {
-  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }).trim();
+export function git(cwd, args) {
+  return execFileSync(GIT, args, { cwd, env: systemEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
 export function tryGit(cwd, args) {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  const r = spawnSync(GIT, args, { cwd, env: systemEnv(), encoding: 'utf8' });
   return { ok: r.status === 0, out: (r.stdout ?? '').trim(), err: (r.stderr ?? '').trim() };
 }
 
@@ -46,7 +50,7 @@ export function quarantineBranchFor(epochId, ticketKey) {
   return `nightshift-quarantine/${epochId}/${ticketKey}`;
 }
 
-function isRegisteredWorktree(repoRoot, wtDir) {
+export function isRegisteredWorktree(repoRoot, wtDir) {
   const list = git(repoRoot, ['worktree', 'list', '--porcelain']);
   const want = fs.existsSync(wtDir) ? fs.realpathSync(wtDir) : path.resolve(wtDir);
   return list.split('\n').some((l) => l.startsWith('worktree ') && l.slice(9) === want);
@@ -131,8 +135,9 @@ export function removeWorktree(repoRoot, wtDir) {
 /** Optional real PR, only ever called after assertDeliverable. Needs `gh` and NS_OPEN_PR=1. */
 export function openDraftPr({ repoRoot, branch, title, bodyFile, verdict }) {
   assertDeliverable(verdict);
+  if (!fs.existsSync(GH)) return { opened: false, reason: 'system gh unavailable' };
   const push = tryGit(repoRoot, ['push', '-u', 'origin', branch]);
   if (!push.ok) return { opened: false, reason: 'git push failed' };
-  const r = spawnSync('gh', ['pr', 'create', '--draft', '--head', branch, '--title', title, '--body-file', bodyFile], { cwd: repoRoot, encoding: 'utf8' });
+  const r = spawnSync(GH, ['pr', 'create', '--draft', '--head', branch, '--title', title, '--body-file', bodyFile], { cwd: repoRoot, env: systemEnv(), encoding: 'utf8' });
   return r.status === 0 ? { opened: true, url: r.stdout.trim() } : { opened: false, reason: 'gh pr create failed' };
 }

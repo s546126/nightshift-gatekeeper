@@ -27,17 +27,11 @@ function edit(file, pairs) {
 
 const PLANS = {
   'sec-checkout': (n) => {
-    const pairs = [
-      ["import { execSync } from 'node:child_process';", "import { execFileSync } from 'node:child_process';\nimport { randomBytes } from 'node:crypto';"],
-      ["const DISCOUNTS = { TEN: '-10', HALF: '*0.5', VIP: '*0.8' };", 'const DISCOUNTS = {\n  TEN: (total) => total - 10,\n  HALF: (total) => total * 0.5,\n  VIP: (total) => total * 0.8,\n};'],
-      ['  return eval(total + DISCOUNTS[code]);', '  return DISCOUNTS[code](total);'],
-      ["  return execSync('tar czf /tmp/order-' + orderId + '.tgz orders/' + orderId, { stdio: 'ignore' });", "  const id = String(orderId).replace(/[^\\w-]/g, '');\n  return execFileSync('tar', ['czf', `/tmp/order-${id}.tgz`, `orders/${id}`], { stdio: 'ignore' });"],
-      ['  return Math.random().toString(36).slice(2, 12);', "  return randomBytes(8).toString('hex');"],
-    ];
+    const pairs = [["  return { 'x-api-user': 'shop', 'x-api-pass': API_PASSWORD };", "  return { 'x-api-pass': API_PASSWORD, 'x-api-user': 'shop' };"]];
     if (n >= 2) {
       pairs.push(["const API_PASSWORD = 'nightshift-fixture-pass';", 'const API_PASSWORD = process.env.CHECKOUT_API_PASSWORD ?? \'\';']);
     }
-    return { file: 'src/checkout.js', pairs, note: n >= 2 ? 'moved the credential to CHECKOUT_API_PASSWORD' : 'removed eval, shell concatenation and Math.random (credential left in place)' };
+    return { file: 'src/checkout.js', pairs, note: n >= 2 ? 'moved the fixture credential to CHECKOUT_API_PASSWORD' : 'reordered headers without fixing the planted credential finding' };
   },
   'flaky-session-clock': () => ({
     file: 'src/session.js',
