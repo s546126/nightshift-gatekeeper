@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-aNU4/M2Ky3S/1RSmWh3Q230mC+4S3u3TKqOZRvtqt/g='; script-src 'sha256-ziEPizpOHqsdPr17onCL8zc6tLoihGj8lbw9R+7vnqw='; img-src data:; base-uri 'none'; form-action 'none'">
+<title>NightShift morning report — ep-20261221T055243Z</title>
+<style>
+  :root {
+    --bg: #f6f4ef; --card: #ffffff; --ink: #1d232b; --muted: #5d6673; --line: #e3ded4;
+    --ok: #1f7a4d; --ok-bg: #e5f4ec; --bad: #b3261e; --bad-bg: #fbe9e7; --warn: #8a5a00; --warn-bg: #fdf1d8;
+    --accent: #2b4c7e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14171c; --card: #1d2128; --ink: #e8eaee; --muted: #9aa3af; --line: #2c323b;
+      --ok: #6fd3a0; --ok-bg: #173327; --bad: #ff8a80; --bad-bg: #3a1d1b; --warn: #f3c25b; --warn-bg: #3a2f17; --accent: #8fb4ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+  header h1 { font-size: 22px; margin: 0; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .banner { border-radius: 10px; padding: 10px 14px; margin: 12px 0 18px; font-size: 14px; }
+  .banner.drill { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); }
+  .banner.live { background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok); }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 16px 0; }
+  section.card > h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
+  .coffee { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .kpi { border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+  .kpi .v { font-size: 26px; font-weight: 700; }
+  .kpi .l { color: var(--muted); font-size: 12px; }
+  .kpi.ok .v { color: var(--ok); } .kpi.bad .v { color: var(--bad); } .kpi.warn .v { color: var(--warn); }
+  .lead { font-size: 17px; margin: 14px 0 4px; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); } .pill.bad { background: var(--bad-bg); color: var(--bad); } .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .ticket { border-top: 1px solid var(--line); padding: 12px 0; }
+  .ticket:first-of-type { border-top: 0; }
+  .ticket h3 { margin: 0 0 6px; font-size: 16px; }
+  .tries { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+  .arrow { color: var(--muted); }
+  ul.findings { margin: 6px 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+  details { margin: 6px 0; }
+  summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+  pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; overflow: auto; font-size: 12px; line-height: 1.4; max-height: 420px; }
+  pre .add { color: var(--ok); } pre .del { color: var(--bad); } pre .hunk { color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  tr.alert td { background: var(--bad-bg); }
+  tr.heal td { background: var(--ok-bg); }
+  td.ts { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: nowrap; }
+  .queue { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 720px) { .queue { grid-template-columns: 1fr; } }
+  .queue h3 { font-size: 15px; margin: 0 0 8px; }
+  .qitem { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 8px; font-size: 13px; }
+  .qitem code { font-size: 12px; }
+  button { font: inherit; border: 1px solid var(--accent); color: var(--accent); background: transparent; border-radius: 999px; padding: 6px 14px; cursor: pointer; margin-right: 8px; }
+  button.primary { background: var(--accent); color: var(--card); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  #transcript { font-size: 16px; line-height: 1.7; margin-top: 12px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  svg.bar { width: 100%; height: 46px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="22" r="9" fill="#f2b632"/><g stroke="#f2b632" stroke-width="2.5" stroke-linecap="round"><line x1="20" y1="4" x2="20" y2="9"/><line x1="5" y1="22" x2="9" y2="22"/><line x1="31" y1="22" x2="35" y2="22"/><line x1="9" y1="11" x2="12" y2="14"/><line x1="31" y1="11" x2="28" y2="14"/></g><line x1="3" y1="34" x2="37" y2="34" stroke="#5d6673" stroke-width="2"/></svg>
+    <div><h1>NightShift morning report</h1><div class="sub" id="sub"></div></div>
+  </header>
+  <div id="banner" class="banner"></div>
+
+  <section class="card" id="m1"><h2>① 60-second coffee summary</h2><div class="coffee" id="kpis"></div><p class="lead" id="lead"></p><svg class="bar" id="stabbar" viewBox="0 0 600 46" preserveAspectRatio="none" role="img" aria-label="suite stability before and after"></svg></section>
+
+  <section class="card" id="m2"><h2>② SonarQube × Tirion — before / after, and what the gate sent back</h2><div id="tickets"></div></section>
+
+  <section class="card" id="m3"><h2>③ What happened overnight — to the second, failures included</h2><table><thead><tr><th>UTC</th><th>pid</th><th>Event</th></tr></thead><tbody id="timeline"></tbody></table></section>
+
+  <section class="card" id="m4"><h2>④ Your 2-minute decision queue</h2><div class="queue"><div><h3>Ready to merge</h3><div id="ready"></div></div><div><h3>Needs human decision</h3><div id="human"></div></div></div></section>
+
+  <section class="card" id="m5"><h2>⑤ Listen</h2>
+    <button class="primary" id="speak" type="button">▶ Read the briefing aloud</button><button id="stop" type="button">■ Stop</button><button id="toggle" type="button">Show transcript</button>
+    <p class="muted" id="speechnote"></p>
+    <div id="transcript" hidden></div>
+  </section>
+  <noscript><p>The briefing needs JavaScript to render. The same text is in morning-briefing-script.md.</p></noscript>
+</main>
+<script id="ns-data" type="application/json">{"meta":{"epochId":"ep-20261221T055243Z","generatedAt":"2026-12-21T05:59:47.035Z","sonarMode":"live","fixer":"tirion","isDrill":false,"honesty":"Live run: fixes by Tirion, gate verdicts by SonarQube Cloud."},"summary":{"status":"succeeded","ready":2,"needsHuman":0,"intercepts":0,"stabilityBefore":0.6,"stabilityAfter":1,"runsPerCheck":10,"flakyBefore":["cache: concurrent callers share one load","session: lifetime is exactly the ttl"],"flakyAfter":[],"issuesBefore":0,"issuesAfter":0,"kills":1,"crashes":1,"resumes":1,"abortedEffects":1,"timeouts":[],"checkpoints":9,"startedAt":"2026-12-21T05:52:46.461Z","finishedAt":"2026-12-21T05:59:47.032Z","duration":"7m 1s"},"tickets":[{"key":"flaky-cache-race","kind":"flaky","title":"Flaky test: cache: concurrent callers share one load","issues":[],"tests":["cache: concurrent callers share one load"],"tries":[{"n":1,"fixer":"tirion","fixerStatus":"succeeded","timedOut":false,"exitCode":0,"durationMs":52682,"needsHuman":null,"commit":"d8aa559834f8","summary":"Fixed `flaky-cache-race` in `target-fixture/src/cache.js`. The cache previously recorded only completed values, so overlapping callers for the same key could both start a load. It now shares one in-flight load per key and clears it on failure so a later call can try again.\nThe deterministic race reproduced before the fix and passed afterward. All 11 fixture tests passed. No tests were changed, no retries or sleeps were added, and nothing was committed.","gate":"OK","gateSource":"sonarqube-cloud","conditions":[{"metric":"new_reliability_rating","status":"OK","actual":"1","threshold":"1"},{"metric":"new_security_rating","status":"OK","actual":"1","threshold":"1"},{"metric":"new_maintainability_rating","status":"OK","actual":"1","threshold":"1"},{"metric":"new_coverage","status":"OK","actual":"88.0","threshold":"80"},{"metric":"new_duplicated_lines_density","status":"OK","actual":"0.0","threshold":"3"},{"metric":"new_security_hotspots_reviewed","status":"OK","actual":"100.0","threshold":"100"}],"flakyFailures":0,"deliverable":true,"feedback":""}],"sentBack":0,"decision":"ready_to_merge","branch":"nightshift/ep-20261221T055243Z/flaky-cache-race","quarantined":null,"reason":null,"diff":"target-fixture/src/cache.js | 18 +++++++++++++++---\n 1 file changed, 15 insertions(+), 3 deletions(-)\n\ndiff --git a/target-fixture/src/cache.js b/target-fixture/src/cache.js\nindex 1971d53..c9ee5bf 100644\n--- a/target-fixture/src/cache.js\n+++ b/target-fixture/src/cache.js\n@@ -1,13 +1,25 @@\n export function createCache() {\n   const values = new Map();\n+  const pending = new Map();\n   return {\n     async getOrLoad(key, loader) {\n       if (values.has(key)) {\n         return values.get(key);\n       }\n-      const value = await loader(key);\n-      values.set(key, value);\n-      return value;\n+      if (pending.has(key)) {\n+        return pending.get(key);\n+      }\n+\n+      // Register the load before calling the loader so overlapping callers share it.\n+      const load = Promise.resolve()\n+        .then(() =\u003e loader(key))\n+        .then((value) =\u003e {\n+          values.set(key, value);\n+          return value;\n+        })\n+        .finally(() =\u003e pending.delete(key));\n+      pending.set(key, load);\n+      return load;\n     },\n     get size() {\n       return values.size;","gate":"OK"},{"key":"flaky-session-clock","kind":"flaky","title":"Flaky test: session: lifetime is exactly the ttl","issues":[],"tests":["session: lifetime is exactly the ttl"],"tries":[{"n":1,"fixer":"tirion","fixerStatus":"succeeded","timedOut":false,"exitCode":0,"durationMs":32340,"needsHuman":null,"commit":"2d5ca56c3793","summary":"Fixed `flaky-session-clock` in `target-fixture/src/session.js`. Session creation read the clock twice, so a tick between reads made the lifetime 1 ms longer than the TTL. It now reads the clock once and sets `expiresAt` to `issuedAt + ttlMs`.\nReproduced the failure before the fix. All 11 fixture tests passed afterward with the ticking clock enabled, including the expiry-boundary test. No tests changed, no retries or sleeps were added, and no commit was made.","gate":"OK","gateSource":"sonarqube-cloud","conditions":[{"metric":"new_reliability_rating","status":"OK","actual":"1","threshold":"1"},{"metric":"new_security_rating","status":"OK","actual":"1","threshold":"1"},{"metric":"new_maintainability_rating","status":"OK","actual":"1","threshold":"1"},{"metric":"new_coverage","status":"OK","actual":"88.1","threshold":"80"},{"metric":"new_duplicated_lines_density","status":"OK","actual":"0.0","threshold":"3"},{"metric":"new_security_hotspots_reviewed","status":"OK","actual":"100.0","threshold":"100"}],"flakyFailures":0,"deliverable":true,"feedback":""}],"sentBack":0,"decision":"ready_to_merge","branch":"nightshift/ep-20261221T055243Z/flaky-session-clock","quarantined":null,"reason":null,"diff":"target-fixture/src/session.js | 5 +++--\n 1 file changed, 3 insertions(+), 2 deletions(-)\n\ndiff --git a/target-fixture/src/session.js b/target-fixture/src/session.js\nindex 1454d49..69ab967 100644\n--- a/target-fixture/src/session.js\n+++ b/target-fixture/src/session.js\n@@ -4,11 +4,12 @@ export function createSessionStore({ clock = Date.now, ttlMs = 60_000 } = {}) {\n   return {\n     createSession(userId) {\n       seq += 1;\n+      const issuedAt = clock();\n       const session = {\n         id: `s${seq}`,\n         userId,\n-        issuedAt: clock(),\n-        expiresAt: clock() + ttlMs,\n+        issuedAt,\n+        expiresAt: issuedAt + ttlMs,\n       };\n       sessions.set(session.id, session);\n       return session;","gate":"OK"}],"timeline":[{"ts":"2026-12-21T05:52:46.461Z","kind":"run.started","pid":2750382,"detail":"run started (fixer tirion, sonar live)"},{"ts":"2026-12-21T05:54:11.901Z","kind":"triage.done","pid":2750382,"detail":"patrol: 0 Sonar findings, 2 flaky tests, suite 60% stable"},{"ts":"2026-12-21T05:54:11.911Z","kind":"plan.done","pid":2750382,"detail":"plan: 2 tickets — flaky-cache-race, flaky-session-clock"},{"ts":"2026-12-21T05:54:12.000Z","kind":"drill.kill","pid":2301292,"detail":"drill: sent kill -9 to pid 2750382"},{"ts":"2026-12-21T05:54:12.000Z","kind":"watchdog.exit","pid":2301292,"detail":"watchdog saw exit 137 (SIGKILL)"},{"ts":"2026-12-21T05:54:12.000Z","kind":"process.killed","pid":2301292,"detail":"process 2750382 killed by SIGKILL (exit 137) — planned drill"},{"ts":"2026-12-21T05:54:17.000Z","kind":"watchdog.restart","pid":2301292,"detail":"watchdog restarted with resume"},{"ts":"2026-12-21T05:54:20.871Z","kind":"crash.detected","pid":2755972,"detail":"unclean exit of pid 2750382 detected; last checkpoint at superstep 2"},{"ts":"2026-12-21T05:54:20.951Z","kind":"recovery.effect_aborted","pid":2755972,"detail":"recovered in-flight fix:ep-20261221T055243Z:flaky-cache-race:try1: worktree reset (0 dirty files discarded)"},{"ts":"2026-12-21T05:54:20.961Z","kind":"run.resumed","pid":2755972,"detail":"resumed from checkpoint at superstep 2, next: tirion_fix"},{"ts":"2026-12-21T05:55:13.788Z","kind":"fix.done","pid":2755972,"detail":"fix:ep-20261221T055243Z:flaky-cache-race:try1: fixer succeeded, commit d8aa559834f8"},{"ts":"2026-12-21T05:55:46.279Z","kind":"fix.done","pid":2755972,"detail":"fix:ep-20261221T055243Z:flaky-session-clock:try1: fixer succeeded, commit 2d5ca56c3793"},{"ts":"2026-12-21T05:57:07.365Z","kind":"gate.passed","pid":2755972,"detail":"gate passed flaky-cache-race try 1: QG OK, 0 failing re-runs"},{"ts":"2026-12-21T05:58:27.091Z","kind":"gate.passed","pid":2755972,"detail":"gate passed flaky-session-clock try 1: QG OK, 0 failing re-runs"},{"ts":"2026-12-21T05:58:27.113Z","kind":"deliver.ready","pid":2755972,"detail":"ready to merge: flaky-cache-race on nightshift/ep-20261221T055243Z/flaky-cache-race"},{"ts":"2026-12-21T05:58:27.122Z","kind":"deliver.ready","pid":2755972,"detail":"ready to merge: flaky-session-clock on nightshift/ep-20261221T055243Z/flaky-session-clock"},{"ts":"2026-12-21T05:59:46.989Z","kind":"integration.done","pid":2755972,"detail":"integration branch: 2 repairs together, suite 100% stable"},{"ts":"2026-12-21T05:59:47.032Z","kind":"run.finished","pid":2755972,"detail":"run finished: succeeded"}],"briefing":"Good morning. Night shift ep-20261221T055243Z finished after 7m 1s. 2 repairs are ready to merge, 0 need your decision. The test suite went from 60% to 100% stable over 10 re-runs. Open findings went from 0 to 0 on the integration branch. The run was killed 1 times and resumed from its last checkpoint; 1 half-finished step was cleaned up and redone, nothing ran twice. Details and diffs are in the report. Have a good day."}</script>
+<script>
+(function () {
+  var data = JSON.parse(document.getElementById('ns-data').textContent);
+  var S = data.summary, M = data.meta;
+  function el(tag, attrs, children) {
+    var n = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { if (k === 'text') n.textContent = attrs[k]; else n.setAttribute(k, attrs[k]); });
+    (children || []).forEach(function (c) { n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return n;
+  }
+  function pct(x) { return typeof x === 'number' ? Math.round(x * 100) + '%' : 'n/a'; }
+  function pill(text, cls) { return el('span', { 'class': 'pill ' + cls, text: text }); }
+
+  document.getElementById('sub').textContent = M.epochId + ' · generated ' + M.generatedAt.replace('T', ' ').replace(/\.\d+Z$/, ' UTC') + ' · run ' + S.status;
+  var banner = document.getElementById('banner');
+  banner.className = 'banner ' + (M.isDrill ? 'drill' : 'live');
+  banner.textContent = M.honesty;
+
+  // ① coffee summary
+  var kpis = [
+    { v: S.ready, l: 'ready to merge', c: S.ready ? 'ok' : '' },
+    { v: S.needsHuman, l: 'need your decision', c: S.needsHuman ? 'warn' : 'ok' },
+    { v: pct(S.stabilityBefore) + ' → ' + pct(S.stabilityAfter), l: 'suite stability over ' + (S.runsPerCheck || '?') + ' re-runs', c: S.stabilityAfter === 1 ? 'ok' : 'bad' },
+    { v: (S.issuesBefore === null ? '?' : S.issuesBefore) + ' → ' + (S.issuesAfter === null ? '?' : S.issuesAfter), l: 'open findings', c: '' },
+    { v: S.intercepts, l: 'tries the gate sent back', c: S.intercepts ? 'warn' : '' },
+    { v: S.kills + ' / ' + S.resumes, l: 'SIGKILLs / resumes', c: S.kills || S.crashes ? 'bad' : '' },
+    { v: S.timeouts.length, l: 'fixer timeouts (killed)', c: S.timeouts.length ? 'bad' : '' },
+    { v: S.duration, l: 'wall clock', c: '' }
+  ];
+  var kbox = document.getElementById('kpis');
+  kpis.forEach(function (k) { kbox.appendChild(el('div', { 'class': 'kpi ' + k.c }, [el('div', { 'class': 'v', text: String(k.v) }), el('div', { 'class': 'l', text: k.l })])); });
+  document.getElementById('lead').textContent = data.briefing.split('. ').slice(0, 3).join('. ') + '.';
+  var bar = document.getElementById('stabbar');
+  function rect(y, w, color, label) {
+    var ns = 'http://www.w3.org/2000/svg';
+    var r = document.createElementNS(ns, 'rect'); r.setAttribute('x', 0); r.setAttribute('y', y); r.setAttribute('height', 18); r.setAttribute('rx', 4); r.setAttribute('width', Math.max(2, 600 * (w || 0))); r.setAttribute('fill', color); bar.appendChild(r);
+    var t = document.createElementNS(ns, 'text'); t.setAttribute('x', 6); t.setAttribute('y', y + 13); t.setAttribute('font-size', 11); t.setAttribute('fill', '#ffffff'); t.textContent = label; bar.appendChild(t);
+  }
+  rect(2, S.stabilityBefore, '#b3261e', 'before ' + pct(S.stabilityBefore));
+  rect(26, S.stabilityAfter, S.stabilityAfter === 1 ? '#1f7a4d' : '#8a5a00', 'after ' + pct(S.stabilityAfter));
+
+  // ② tickets
+  var tbox = document.getElementById('tickets');
+  data.tickets.forEach(function (t) {
+    var head = el('h3', null, [t.title + ' ', t.decision === 'ready_to_merge' ? pill('ready to merge', 'ok') : pill('needs human', 'warn')]);
+    var tries = el('div', { 'class': 'tries' });
+    t.tries.forEach(function (x, i) {
+      if (i) tries.appendChild(el('span', { 'class': 'arrow', text: x.n > 1 ? '→ sent back →' : '→' }));
+      var label = 'try ' + x.n + ': ' + (x.needsHuman ? 'fixer asked for a human' : x.timedOut ? 'fixer TIMED OUT (killed)' : x.fixerStatus !== 'succeeded' ? 'fixer ' + x.fixerStatus : x.gate ? 'QG ' + x.gate + ', failing re-runs ' + x.flakyFailures : 'no change');
+      tries.appendChild(pill(label, x.deliverable ? 'ok' : (x.needsHuman ? 'warn' : 'bad')));
+    });
+    if (!t.tries.length) tries.appendChild(pill('not attempted', 'warn'));
+    var findings = el('ul', { 'class': 'findings' });
+    (t.issues || []).forEach(function (i) { findings.appendChild(el('li', { text: i.rule + ' · ' + i.severity + ' · ' + i.file + ':' + i.line + ' — ' + i.message })); });
+    (t.tests || []).forEach(function (n) { findings.appendChild(el('li', { text: 'flaky test · ' + n })); });
+    var node = el('div', { 'class': 'ticket' }, [head, tries, findings]);
+    t.tries.forEach(function (x) {
+      if (x.feedback && !x.deliverable) node.appendChild(el('details', null, [el('summary', { text: 'Why the gate sent try ' + x.n + ' back' }), el('pre', { text: x.feedback })]));
+    });
+    if (t.diff) {
+      var pre = el('pre');
+      t.diff.split('\n').forEach(function (line) {
+        var cls = /^\+(?!\+\+)/.test(line) ? 'add' : /^-(?!--)/.test(line) ? 'del' : /^@@/.test(line) ? 'hunk' : '';
+        pre.appendChild(el('span', cls ? { 'class': cls, text: line + '\n' } : { text: line + '\n' }));
+      });
+      node.appendChild(el('details', null, [el('summary', { text: 'Diff of the delivered repair (' + (t.branch || '') + ')' }), pre]));
+    }
+    if (t.reason && t.decision !== 'ready_to_merge') node.appendChild(el('details', { open: '' }, [el('summary', { text: 'Why this was not delivered' }), el('pre', { text: t.reason })]));
+    tbox.appendChild(node);
+  });
+
+  // ③ timeline
+  var tl = document.getElementById('timeline');
+  data.timeline.forEach(function (e) {
+    var bad = /killed|crash|BLOCKED|aborted|failed|exit 137|drill/.test(e.detail + e.kind);
+    var heal = e.kind === 'run.resumed' || e.kind === 'watchdog.restart';
+    tl.appendChild(el('tr', { 'class': bad ? 'alert' : heal ? 'heal' : '' }, [el('td', { 'class': 'ts', text: e.ts.replace('T', ' ').replace(/\.\d+Z$/, 'Z') }), el('td', { text: String(e.pid || '') }), el('td', { text: e.detail })]));
+  });
+
+  // ④ decision queue
+  var ready = document.getElementById('ready'), human = document.getElementById('human');
+  data.tickets.forEach(function (t) {
+    if (t.decision === 'ready_to_merge') {
+      ready.appendChild(el('div', { 'class': 'qitem' }, [el('strong', { text: t.title }), el('br'), 'branch ', el('code', { text: t.branch || '' }), el('br'), 'QG ' + (t.gate || '?') + ' after ' + t.tries.length + ' tr' + (t.tries.length === 1 ? 'y' : 'ies') + ' · review the diff above, then merge']));
+    } else {
+      human.appendChild(el('div', { 'class': 'qitem' }, [el('strong', { text: t.title }), el('br'), String(t.reason || 'not reached').split('\n')[0], t.quarantined ? el('div', null, ['quarantined on ', el('code', { text: t.quarantined })]) : '']));
+    }
+  });
+  if (!ready.childNodes.length) ready.appendChild(el('p', { 'class': 'muted', text: 'Nothing passed the gate this time.' }));
+  if (!human.childNodes.length) human.appendChild(el('p', { 'class': 'muted', text: 'Nothing is waiting on you.' }));
+
+  // ⑤ Web Speech API
+  var tr = document.getElementById('transcript');
+  tr.textContent = data.briefing;
+  var toggle = document.getElementById('toggle');
+  toggle.onclick = function () { tr.hidden = !tr.hidden; toggle.textContent = tr.hidden ? 'Show transcript' : 'Hide transcript'; };
+  var speak = document.getElementById('speak'), stop = document.getElementById('stop'), note = document.getElementById('speechnote');
+  if (!('speechSynthesis' in window)) {
+    speak.disabled = true; stop.disabled = true;
+    note.textContent = 'This browser has no speech synthesis; read the transcript instead.';
+  } else {
+    speak.onclick = function () {
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(data.briefing);
+      u.rate = 1.05; u.lang = 'en-US';
+      window.speechSynthesis.speak(u);
+    };
+    stop.onclick = function () { window.speechSynthesis.cancel(); };
+  }
+})();
+</script>
+</body>
+</html>

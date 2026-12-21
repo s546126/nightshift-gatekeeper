@@ -1,0 +1,12 @@
+{"ts":"2026-12-21T07:06:48.253Z","pid":2941247,"event":"started","nodeId":"patrol_triage","superstep":1,"loopPass":null}
+{"ts":"2026-12-21T07:08:11.339Z","pid":2941247,"event":"finished","nodeId":"patrol_triage","superstep":1,"loopPass":null}
+{"ts":"2026-12-21T07:08:11.342Z","pid":2941247,"event":"started","nodeId":"plan_remediation","superstep":2,"loopPass":null}
+{"ts":"2026-12-21T07:08:11.346Z","pid":2941247,"event":"finished","nodeId":"plan_remediation","superstep":2,"loopPass":null}
+{"ts":"2026-12-21T07:08:11.350Z","pid":2941247,"event":"started","nodeId":"tirion_fix","superstep":3,"loopPass":1}
+{"ts":"2026-12-21T07:09:30.871Z","pid":2941247,"event":"finished","nodeId":"tirion_fix","superstep":3,"loopPass":1}
+{"ts":"2026-12-21T07:09:30.874Z","pid":2941247,"event":"started","nodeId":"sonar_qg_verify","superstep":4,"loopPass":1}
+{"ts":"2026-12-21T07:12:30.277Z","pid":2941247,"event":"finished","nodeId":"sonar_qg_verify","superstep":4,"loopPass":1}
+{"ts":"2026-12-21T07:12:30.282Z","pid":2941247,"event":"started","nodeId":"deliver_or_escalate","superstep":5,"loopPass":null}
+{"ts":"2026-12-21T07:13:53.417Z","pid":2941247,"event":"finished","nodeId":"deliver_or_escalate","superstep":5,"loopPass":null}
+{"ts":"2026-12-21T07:13:53.421Z","pid":2941247,"event":"started","nodeId":"morning_report","superstep":6,"loopPass":null}
+{"ts":"2026-12-21T07:13:53.430Z","pid":2941247,"event":"finished","nodeId":"morning_report","superstep":6,"loopPass":null}

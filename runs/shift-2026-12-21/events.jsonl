@@ -1,0 +1,14 @@
+{"ts":"2026-12-21T02:52:03.000Z","kind":"watchdog.exit","pid":2301292,"exitCode":0,"childPid":2301312}
+{"ts":"2026-12-21T03:29:43.000Z","kind":"watchdog.exit","pid":2301292,"exitCode":0,"childPid":2393193}
+{"ts":"2026-12-21T04:07:29.000Z","kind":"watchdog.exit","pid":2301292,"exitCode":0,"childPid":2480275}
+{"ts":"2026-12-21T04:45:06.000Z","kind":"watchdog.exit","pid":2301292,"exitCode":0,"childPid":2567409}
+{"ts":"2026-12-21T05:22:43.000Z","kind":"watchdog.exit","pid":2301292,"exitCode":0,"childPid":2655367}
+{"ts":"2026-12-21T05:54:12.000Z","kind":"drill.kill","pid":2301292,"targetPid":2750382}
+{"ts":"2026-12-21T05:54:12.000Z","kind":"watchdog.exit","pid":2301292,"exitCode":137,"childPid":2750382}
+{"ts":"2026-12-21T05:54:12.000Z","kind":"process.killed","pid":2301292,"childPid":2750382,"signal":"SIGKILL","exitCode":137,"planned":true}
+{"ts":"2026-12-21T05:54:17.000Z","kind":"watchdog.restart","pid":2301292,"command":"resume"}
+{"ts":"2026-12-21T05:59:47.000Z","kind":"watchdog.exit","pid":2301292,"exitCode":0,"childPid":2755972}
+{"ts":"2026-12-21T06:36:44.000Z","kind":"watchdog.exit","pid":2301292,"exitCode":0,"childPid":2843482}
+{"ts":"2026-12-21T07:13:53.000Z","kind":"watchdog.exit","pid":2301292,"exitCode":0,"childPid":2941247}
+{"ts":"2026-12-21T07:50:52.000Z","kind":"watchdog.exit","pid":2301292,"exitCode":0,"childPid":3030721}
+{"ts":"2026-12-21T08:27:44.000Z","kind":"watchdog.exit","pid":2301292,"exitCode":0,"childPid":3117544}

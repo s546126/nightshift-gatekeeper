@@ -1,0 +1,57 @@
+2026-12-21T02:45:01Z [watchdog] shift started: 21600s until 2026-12-21T08:45:01Z, patrol every 1800s, log dir runs/live-2026-12-21
+2026-12-21T02:45:01Z [watchdog] planned SIGKILL drill armed at +10800s
+2026-12-21T02:45:01Z [watchdog] start runs/live-2026-12-21/ep-20261221T024501Z
+2026-12-21T02:45:04Z [nightshift] start
+2026-12-21T02:52:03Z [nightshift] start finished: succeeded
+2026-12-21T02:52:03Z [watchdog] epoch finished cleanly: runs/live-2026-12-21/ep-20261221T024501Z
+2026-12-21T02:52:03Z [watchdog] next patrol in 1800s
+2026-12-21T03:22:03Z [watchdog] start runs/live-2026-12-21/ep-20261221T032203Z
+2026-12-21T03:22:06Z [nightshift] start
+2026-12-21T03:29:43Z [nightshift] start finished: succeeded
+2026-12-21T03:29:43Z [watchdog] epoch finished cleanly: runs/live-2026-12-21/ep-20261221T032203Z
+2026-12-21T03:29:43Z [watchdog] next patrol in 1800s
+2026-12-21T03:59:43Z [watchdog] start runs/live-2026-12-21/ep-20261221T035943Z
+2026-12-21T03:59:46Z [nightshift] start
+2026-12-21T04:07:29Z [nightshift] start finished: succeeded
+2026-12-21T04:07:29Z [watchdog] epoch finished cleanly: runs/live-2026-12-21/ep-20261221T035943Z
+2026-12-21T04:07:29Z [watchdog] next patrol in 1800s
+2026-12-21T04:37:29Z [watchdog] start runs/live-2026-12-21/ep-20261221T043729Z
+2026-12-21T04:37:33Z [nightshift] start
+2026-12-21T04:45:06Z [nightshift] start finished: succeeded
+2026-12-21T04:45:06Z [watchdog] epoch finished cleanly: runs/live-2026-12-21/ep-20261221T043729Z
+2026-12-21T04:45:06Z [watchdog] next patrol in 1800s
+2026-12-21T05:15:06Z [watchdog] start runs/live-2026-12-21/ep-20261221T051506Z
+2026-12-21T05:15:09Z [nightshift] start
+2026-12-21T05:22:42Z [nightshift] start finished: succeeded
+2026-12-21T05:22:43Z [watchdog] epoch finished cleanly: runs/live-2026-12-21/ep-20261221T051506Z
+2026-12-21T05:22:43Z [watchdog] next patrol in 1800s
+2026-12-21T05:52:43Z [watchdog] start runs/live-2026-12-21/ep-20261221T055243Z
+2026-12-21T05:52:46Z [nightshift] start
+2026-12-21T05:54:12Z [watchdog] planned drill: kill -9 2750382
+2026-12-21T05:54:12Z [watchdog] exit 137 (SIGKILL) from pid 2750382; resuming in 5s
+2026-12-21T05:54:17Z [watchdog] resume runs/live-2026-12-21/ep-20261221T055243Z
+2026-12-21T05:54:20Z [nightshift] resume
+2026-12-21T05:59:47Z [nightshift] resume finished: succeeded
+2026-12-21T05:59:47Z [watchdog] epoch finished cleanly: runs/live-2026-12-21/ep-20261221T055243Z
+2026-12-21T05:59:47Z [watchdog] next patrol in 1800s
+2026-12-21T06:29:47Z [watchdog] start runs/live-2026-12-21/ep-20261221T062947Z
+2026-12-21T06:29:50Z [nightshift] start
+2026-12-21T06:36:44Z [nightshift] start finished: succeeded
+2026-12-21T06:36:44Z [watchdog] epoch finished cleanly: runs/live-2026-12-21/ep-20261221T062947Z
+2026-12-21T06:36:44Z [watchdog] next patrol in 1800s
+2026-12-21T07:06:44Z [watchdog] start runs/live-2026-12-21/ep-20261221T070644Z
+2026-12-21T07:06:48Z [nightshift] start
+2026-12-21T07:13:53Z [nightshift] start finished: succeeded
+2026-12-21T07:13:53Z [watchdog] epoch finished cleanly: runs/live-2026-12-21/ep-20261221T070644Z
+2026-12-21T07:13:53Z [watchdog] next patrol in 1800s
+2026-12-21T07:43:53Z [watchdog] start runs/live-2026-12-21/ep-20261221T074353Z
+2026-12-21T07:43:57Z [nightshift] start
+2026-12-21T07:50:52Z [nightshift] start finished: succeeded
+2026-12-21T07:50:52Z [watchdog] epoch finished cleanly: runs/live-2026-12-21/ep-20261221T074353Z
+2026-12-21T07:50:52Z [watchdog] next patrol in 1800s
+2026-12-21T08:20:52Z [watchdog] start runs/live-2026-12-21/ep-20261221T082052Z
+2026-12-21T08:20:55Z [nightshift] start
+2026-12-21T08:27:44Z [nightshift] start finished: succeeded
+2026-12-21T08:27:44Z [watchdog] epoch finished cleanly: runs/live-2026-12-21/ep-20261221T082052Z
+2026-12-21T08:27:44Z [watchdog] next patrol in 1037s
+2026-12-21T08:45:01Z [watchdog] shift over after 21600s

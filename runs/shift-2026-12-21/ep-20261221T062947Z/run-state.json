@@ -1,0 +1,14 @@
+{
+  "status": "succeeded",
+  "pid": 2843482,
+  "endedAt": "2026-12-21T06:36:44.759Z",
+  "config": {
+    "epochId": "ep-20261221T062947Z",
+    "fixer": "tirion",
+    "maxTries": 2,
+    "flakyRuns": 10,
+    "sonarMode": "live",
+    "sonarProject": "s546126_nightshift-gatekeeper",
+    "target": "target-fixture"
+  }
+}

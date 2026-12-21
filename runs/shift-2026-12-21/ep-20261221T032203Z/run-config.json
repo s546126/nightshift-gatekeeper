@@ -1,0 +1,21 @@
+{
+  "epochId": "ep-20261221T032203Z",
+  "fixer": "tirion",
+  "maxTries": 2,
+  "flakyRuns": 10,
+  "sonarMode": "live",
+  "sonarProject": "s546126_nightshift-gatekeeper",
+  "target": "./target-fixture",
+  "runDir": "./runs/live-2026-12-21/ep-20261221T032203Z",
+  "fixtureEnv": {
+    "FIXTURE_FLAKY_CLOCK": "1",
+    "FIXTURE_FLAKY_RACE": "1"
+  },
+  "mockFixerDelayMs": 0,
+  "stepDelayMs": 0,
+  "testCommand": [
+    "node",
+    "--test",
+    "test/*.test.js"
+  ]
+}
