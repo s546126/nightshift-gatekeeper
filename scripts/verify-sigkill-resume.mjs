@@ -52,6 +52,8 @@ const childOptions = {
     HOME: drillDir,
     NS_WORKSPACE_ROOT: drillDir,
     NS_OPEN_PR: '0',
+    // Node's test runner collects the resumed child's hits in the same directory.
+    NODE_V8_COVERAGE: process.env.NODE_V8_COVERAGE,
   },
   stdio: 'ignore',
 };

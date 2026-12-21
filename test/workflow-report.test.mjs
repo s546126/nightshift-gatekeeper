@@ -9,6 +9,7 @@ import { makeDrillTarget } from '../src/lib/drill-target.mjs';
 import { RunStore } from '../src/lib/run-store.mjs';
 import { renderHtml, collectReportData } from '../src/report/build-morning-report.mjs';
 import { tmpDir } from './_helpers.mjs';
+import { headSha } from '../src/tools/gatekeeper-git.mjs';
 
 const dir = tmpDir('e2e');
 const target = makeDrillTarget(dir);
@@ -51,6 +52,34 @@ test('resume of a finished run is a no-op', async () => {
   const again = await new NightShift(cfg).resume();
   assert.equal(again.status, 'succeeded');
   assert.equal(again.alreadyDone, true);
+});
+
+test('recovery refuses to reset a directory that is not a registered target worktree', (t) => {
+  const recoveryDir = tmpDir('foreign-worktree');
+  t.after(() => fs.rmSync(recoveryDir, { recursive: true, force: true }));
+  const ns = new NightShift({ ...cfg, runDir: recoveryDir });
+  const wtDir = ns.wtDirOf('cache');
+  fs.mkdirSync(wtDir, { recursive: true });
+  const sentinel = path.join(wtDir, 'keep');
+  fs.writeFileSync(sentinel, 'untouched');
+  const key = 'fix:ep-test:cache:try1';
+  ns.store.append('effects.jsonl', { key, status: 'started', meta: { wtDir, startSha: headSha(target) } });
+
+  assert.throws(() => ns.recover(), /does not belong to the target repository/);
+  assert.equal(fs.readFileSync(sentinel, 'utf8'), 'untouched');
+  assert.equal(ns.ledger.status(key).status, 'started', 'an unsafe reset must not mark the effect recovered');
+});
+
+test('workflow recovery aborts an unfinished effect that has no worktree', (t) => {
+  const recoveryDir = tmpDir('recover-triage');
+  t.after(() => fs.rmSync(recoveryDir, { recursive: true, force: true }));
+  const ns = new NightShift({ ...cfg, runDir: recoveryDir });
+  const key = 'triage:ep-test';
+  ns.store.append('effects.jsonl', { key, status: 'started' });
+
+  assert.deepEqual(ns.recover(), [{ key, killedOrphans: [], reset: null }]);
+  assert.equal(ns.ledger.status(key).status, 'aborted');
+  assert.deepEqual(ns.recover(), [], 'a second recovery must leave the aborted effect alone');
 });
 
 test('morning report: five modules, zero external resources, honest drill banner', () => {

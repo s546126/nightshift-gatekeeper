@@ -126,6 +126,24 @@ test('the standalone drill never replaces an existing destination', (t) => {
   assert.equal(fs.readFileSync(sentinel, 'utf8'), 'unchanged');
 });
 
+test('CLI does not archive an incomplete run while its owner is still alive', (t) => {
+  const dir = sandbox(t, 'active-run');
+  const target = makeDrillTarget(dir);
+  const runDir = path.join(dir, 'run');
+  fs.mkdirSync(runDir);
+  const pidFile = path.join(runDir, 'run.pid');
+  fs.writeFileSync(pidFile, `${process.pid}\n`);
+
+  const result = spawnSync(process.execPath, ['src/cli.mjs', 'resume', '--run-dir', runDir], {
+    cwd: root, env: { ...process.env, NS_WORKSPACE_ROOT: dir, NS_TARGET: target }, encoding: 'utf8',
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Run is still alive/);
+  assert.equal(fs.readFileSync(pidFile, 'utf8'), `${process.pid}\n`);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['run', 'target']);
+});
+
 for (const missing of ['run-config.json', 'checkpoint.json', 'run-config.json, checkpoint.json']) {
   test(`CLI resume starts cleanly with missing ${missing}`, (t) => {
     const dir = sandbox(t, 'restart');
