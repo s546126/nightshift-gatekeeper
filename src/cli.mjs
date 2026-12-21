@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { loadConfig, PROJECT_ROOT } from './config.mjs';
-import { NightShift } from './workflow.mjs';
+import { NightShift, pidAlive } from './workflow.mjs';
 import { buildMorningReport } from './report/build-morning-report.mjs';
 
 const USAGE = `usage: node src/cli.mjs <command> [options]
@@ -65,17 +65,36 @@ function configFor(runDir, { fromSaved }) {
 
 const runDir = path.resolve(values['run-dir'] ?? path.join(PROJECT_ROOT, 'runs', 'current'));
 
+function prepareResume() {
+  const missing = ['run-config.json', 'checkpoint.json'].filter((name) => !fs.existsSync(path.join(runDir, name)));
+  const cfg = configFor(runDir, { fromSaved: !missing.includes('run-config.json') });
+  if (missing.length === 0) return { cfg, action: 'resume' };
+
+  if (fs.existsSync(runDir)) {
+    const pidFile = path.join(runDir, 'run.pid');
+    const pid = fs.existsSync(pidFile) ? Number(fs.readFileSync(pidFile, 'utf8').trim()) : 0;
+    if (Number.isSafeInteger(pid) && pid > 0 && pidAlive(pid)) throw new Error(`run is still alive in pid ${pid}`);
+    const archive = fs.mkdtempSync(`${runDir}.incomplete-`);
+    fs.renameSync(runDir, path.join(archive, 'run'));
+    console.log(`[nightshift] preserved incomplete run in ${archive}`);
+  }
+  console.log(`[nightshift] cannot resume: missing ${missing.join(', ')}; restarting with start`);
+  return { cfg, action: 'start' };
+}
+
 async function main() {
   switch (command) {
     case 'start':
     case 'resume': {
-      const cfg = configFor(runDir, { fromSaved: command === 'resume' });
+      const { cfg, action } = command === 'resume'
+        ? prepareResume()
+        : { cfg: configFor(runDir, { fromSaved: false }), action: 'start' };
       const ns = new NightShift(cfg);
       fs.mkdirSync(runDir, { recursive: true });
       fs.writeFileSync(path.join(runDir, 'run.pid'), `${process.pid}\n`);
-      console.log(`[nightshift] ${command} epoch=${cfg.epochId} pid=${process.pid} fixer=${cfg.fixer} sonar=${ns.sonar.mode}`);
-      const out = command === 'start' ? await ns.start() : await ns.resume();
-      console.log(`[nightshift] ${command} finished: ${out.status}${out.alreadyDone ? ' (already done)' : ''}`);
+      console.log(`[nightshift] ${action} epoch=${cfg.epochId} pid=${process.pid} fixer=${cfg.fixer} sonar=${ns.sonar.mode}`);
+      const out = action === 'start' ? await ns.start() : await ns.resume();
+      console.log(`[nightshift] ${action} finished: ${out.status}${out.alreadyDone ? ' (already done)' : ''}`);
       return out.status === 'succeeded' ? 0 : 1;
     }
     case 'report': {

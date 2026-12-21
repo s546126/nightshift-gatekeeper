@@ -39,7 +39,7 @@ export const keys = {
   report: (e) => `report:${e}`,
 };
 
-function pidAlive(pid) {
+export function pidAlive(pid) {
   try {
     process.kill(pid, 0);
     return true;

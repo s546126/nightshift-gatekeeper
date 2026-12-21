@@ -56,7 +56,28 @@ tmux new -d -s nightshift 'NS_DRILL_KILL_AT_SEC=10800 scripts/run-night-shift.sh
 
 `scripts/run-night-shift.sh` keeps the crew on shift for `NS_SHIFT_SECONDS` (default 21600): it starts an
 epoch, catches exit `137`, waits 5 s and resumes from the checkpoint, and starts a new patrol every
-`NS_PATROL_INTERVAL` seconds. `NS_DRILL_KILL_AT_SEC=10800` adds one planned `kill -9` at hour 3.
+`NS_PATROL_INTERVAL` seconds. `NS_DRILL_KILL_AT_SEC=10800` arms one planned `kill -9` at hour 3.
+Even if the timer elapses between patrols, the drill waits for a saved run config, an Omega
+checkpoint, and an in-flight `tirion_fix` effect owned by the current process. If there is no
+repair to interrupt, the drill stays armed. `resume` logs missing recovery files, preserves any
+partial run in a sibling `.incomplete-*` directory, and starts again at the original path.
+
+For a sub-minute watchdog smoke test, run against a disposable copy of the fixture:
+
+```bash
+smoke=$(mktemp -d)
+NS_TARGET=$(node --input-type=module - "$smoke" <<'EOF'
+import { makeDrillTarget } from './src/lib/drill-target.mjs';
+console.log(makeDrillTarget(process.argv[2]));
+EOF
+)
+NS_TARGET="$NS_TARGET" NS_LOG_DIR="$smoke/runs" NS_FIXER=mock NS_SONAR_MODE=offline \
+  NS_SHIFT_SECONDS=20 NS_RESTART_DELAY=0 NS_DRILL_KILL_AT_SEC=0 NS_DRILL_POLL_MS=25 \
+  NS_MOCK_FIXER_DELAY_MS=600 NS_FLAKY_RUNS=5 npm run shift
+```
+
+The smoke log should show one planned kill, exit `137`, and a successful resume. The shift
+deadline stops new patrols; it does not interrupt a running epoch.
 
 ## CLI
 

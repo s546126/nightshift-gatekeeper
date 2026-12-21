@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { makeDrillTarget } from '../src/lib/drill-target.mjs';
+import { tmpDir } from './_helpers.mjs';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+
+function sandbox(t, prefix) {
+  const dir = tmpDir(prefix);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function run(bin, args, env) {
+  const result = spawnSync(bin, args, { cwd: root, env: { ...process.env, ...env }, encoding: 'utf8', timeout: 45_000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  return result.stdout;
+}
+
+test('watchdog carries an idle deadline into the next epoch and kills only an open repair', (t) => {
+  const dir = sandbox(t, 'watchdog');
+  const node = path.join(dir, 'node');
+  const worker = path.join(dir, 'worker.mjs');
+  const logDir = path.join(dir, 'runs');
+  fs.writeFileSync(node, `#!/usr/bin/env bash
+if [[ "$1" == */src/cli.mjs ]]; then
+  shift
+  exec "$TEST_NODE" "$TEST_WORKER" "$@"
+fi
+exec "$TEST_NODE" "$@"
+`, { mode: 0o700 });
+  fs.writeFileSync(worker, `
+import fs from 'node:fs';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+const [mode, , dir] = process.argv.slice(2);
+fs.mkdirSync(dir, { recursive: true });
+const marker = path.join(path.dirname(dir), 'first-patrol');
+const put = (name, data) => fs.writeFileSync(path.join(dir, name), data);
+const effect = (status) => fs.appendFileSync(path.join(dir, 'effects.jsonl'),
+  JSON.stringify({ key: 'fix:test:ticket:try1', status, pid: process.pid }) + '\\n');
+if (mode === 'resume') {
+  put('resumed', 'yes');
+} else if (!fs.existsSync(marker)) {
+  put('../first-patrol', path.basename(dir));
+} else if (!fs.existsSync(path.join(path.dirname(dir), 'second-patrol'))) {
+  put('../second-patrol', path.basename(dir));
+  await sleep(150);
+  effect('started'); // journal alone isn't enough
+  await sleep(150);
+  put('run-config.json', '{}');
+  await sleep(150);
+  effect('done');
+  put('checkpoint.json', '{}');
+  await sleep(150);
+  put('ready-to-kill', 'yes');
+  effect('started');
+  await sleep(1500);
+}
+`);
+  run('bash', ['scripts/run-night-shift.sh'], {
+    NODE: node, TEST_NODE: process.execPath, TEST_WORKER: worker, NS_LOG_DIR: logDir,
+    NS_SHIFT_SECONDS: '5', NS_PATROL_INTERVAL: '2', NS_RESTART_DELAY: '0',
+    NS_DRILL_KILL_AT_SEC: '1', NS_DRILL_POLL_MS: '20',
+  });
+  const events = fs.readFileSync(path.join(logDir, 'events.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  const kills = events.filter(({ kind }) => kind === 'process.killed');
+  assert.equal(kills.length, 1);
+  assert.equal(kills[0].planned, true);
+  assert.equal(kills[0].exitCode, 137);
+  assert.equal(events[0].exitCode, 0);
+  const resumed = fs.readdirSync(logDir).filter((name) => fs.existsSync(path.join(logDir, name, 'resumed')));
+  assert.equal(resumed.length, 1);
+  const killedDir = path.join(logDir, resumed[0]);
+  for (const file of ['ready-to-kill', 'run-config.json', 'checkpoint.json']) assert.ok(fs.existsSync(path.join(killedDir, file)), file);
+});
+
+for (const missing of ['run-config.json', 'checkpoint.json']) {
+  test(`CLI resume starts cleanly when ${missing} is missing`, (t) => {
+    const dir = sandbox(t, 'restart');
+    const target = makeDrillTarget(dir);
+    const runDir = path.join(dir, 'run');
+    fs.mkdirSync(runDir);
+    if (missing === 'checkpoint.json') {
+      fs.writeFileSync(path.join(runDir, 'run-config.json'), JSON.stringify({ target, epochId: 'ep-restart', fixer: 'mock', sonarMode: 'offline', flakyRuns: 5 }));
+    } else {
+      fs.writeFileSync(path.join(runDir, 'checkpoint.json'), '{}');
+    }
+    fs.writeFileSync(path.join(runDir, 'effects.jsonl'), '{"key":"triage:ep-restart","status":"started"}\n');
+    const output = run(process.execPath, ['src/cli.mjs', 'resume', '--run-dir', runDir], {
+      NS_TARGET: target, NS_EPOCH_ID: 'ep-restart', NS_FIXER: 'mock', NS_SONAR_MODE: 'offline', NS_FLAKY_RUNS: '5',
+    });
+    assert.ok(output.includes(`missing ${missing}; restarting with start`));
+    assert.match(output, /start finished: succeeded/);
+    const archive = fs.readdirSync(dir).find((name) => name.startsWith('run.incomplete-'));
+    assert.ok(archive);
+    assert.ok(fs.existsSync(path.join(dir, archive, 'run', 'effects.jsonl')));
+    assert.equal(JSON.parse(fs.readFileSync(path.join(runDir, 'run-state.json'), 'utf8')).status, 'succeeded');
+  });
+}

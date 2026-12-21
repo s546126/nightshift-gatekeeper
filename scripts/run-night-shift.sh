@@ -8,7 +8,7 @@
 #   last Omega checkpoint of the same run directory
 # * any other non-zero exit: wait 5 s, resume; after 3 failed resumes in a row, give the
 #   epoch up (it stays on disk, escalated in its report) and start a fresh one
-# * NS_DRILL_KILL_AT_SEC=10800 sends one planned `kill -9` to the running epoch at hour 3
+# * NS_DRILL_KILL_AT_SEC=10800 arms one planned `kill -9` for the next in-flight repair
 # * every line of runs/night-shift.log carries an ISO-8601 UTC timestamp; runs/events.jsonl
 #   gets one JSON line per watchdog decision
 # No epoch starts after the deadline; an epoch already running is allowed to finish.
@@ -21,6 +21,7 @@ PATROL_INTERVAL="${NS_PATROL_INTERVAL:-1800}"
 RESTART_DELAY="${NS_RESTART_DELAY:-5}"
 LOG_DIR="${NS_LOG_DIR:-$ROOT/runs}"
 DRILL_KILL_AT="${NS_DRILL_KILL_AT_SEC:-}"
+DRILL_POLL_MS="${NS_DRILL_POLL_MS:-200}"
 NODE="${NODE:-node}"
 LOG="$LOG_DIR/night-shift.log"
 EVENTS="$LOG_DIR/events.jsonl"
@@ -49,6 +50,7 @@ while :; do
   if [ "$mode" = "start" ]; then
     if [ "$now" -ge "$DEADLINE" ]; then break; fi
     run_dir="$LOG_DIR/$(date -u +ep-%Y%m%dT%H%M%SZ)"
+    if [ -e "$run_dir" ]; then run_dir=$(mktemp -d "$run_dir-XXXXXX") || exit 1; fi
     failures=0
   fi
   log "$mode ${run_dir#"$ROOT"/}"
@@ -60,18 +62,20 @@ while :; do
   [ "$mode" = "resume" ] && event watchdog.restart "$run_dir" "\"command\":\"resume\""
   drill_pid=""
   if [ -n "$DRILL_KILL_AT" ] && [ "$DRILL_DONE" = 0 ]; then
-    ( fire=$((START_EPOCH + DRILL_KILL_AT)); while [ "$(date +%s)" -lt "$fire" ] && kill -0 "$child" 2>/dev/null; do sleep 1; done
-      if kill -0 "$child" 2>/dev/null; then
-        printf '%s [watchdog] planned drill: kill -9 %s\n' "$(ts)" "$child" >>"$LOG"
+    ( if "$NODE" "$ROOT/scripts/wait-for-drill.mjs" "$run_dir" "$child" \
+        "$((START_EPOCH + DRILL_KILL_AT))" "$DRILL_POLL_MS" >>"$LOG" 2>&1; then
+        log "planned drill: kill -9 $child"
         event drill.kill "$run_dir" "\"targetPid\":$child"
-        kill -9 "$child"
-      fi ) &
+        exit 0
+      fi
+      exit 1 ) &
     drill_pid=$!
   fi
   wait "$child"; code=$?
-  if [ -n "$drill_pid" ]; then
-    kill "$drill_pid" 2>/dev/null; wait "$drill_pid" 2>/dev/null
-    grep -q "planned drill: kill -9 $child\$" "$LOG" && DRILL_DONE=1
+  planned=false
+  if [ -n "$drill_pid" ] && wait "$drill_pid"; then
+    DRILL_DONE=1
+    planned=true
   fi
   event watchdog.exit "$run_dir" "\"exitCode\":$code,\"childPid\":$child"
   if [ "$code" = 0 ]; then
@@ -84,7 +88,7 @@ while :; do
     sleep "$nap"
   elif [ "$code" = 137 ]; then
     log "exit 137 (SIGKILL) from pid $child; resuming in ${RESTART_DELAY}s"
-    event process.killed "$run_dir" "\"childPid\":$child,\"signal\":\"SIGKILL\",\"exitCode\":137,\"planned\":$([ "$DRILL_DONE" = 1 ] && echo true || echo false)"
+    event process.killed "$run_dir" "\"childPid\":$child,\"signal\":\"SIGKILL\",\"exitCode\":137,\"planned\":$planned"
     sleep "$RESTART_DELAY"
     mode="resume"
   else
