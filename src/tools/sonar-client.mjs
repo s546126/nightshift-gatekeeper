@@ -21,7 +21,9 @@ function redact(text, token) {
 function trimSlashes(value, { trimStart = true } = {}) {
   let start = 0;
   let end = value.length;
-  while (trimStart && start < end && value[start] === '/') start += 1;
+  if (trimStart) {
+    while (start < end && value[start] === '/') start += 1;
+  }
   while (end > start && value[end - 1] === '/') end -= 1;
   return value.slice(start, end);
 }

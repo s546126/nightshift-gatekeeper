@@ -43,20 +43,29 @@ try {
   process.exit(1);
 }
 const runDir = artifactPath(drillDir, 'run');
-const env = { ...process.env, NS_WORKSPACE_ROOT: drillDir, NS_OPEN_PR: '0', NS_TEST_COMMAND: 'node --test test/*.test.js' };
-const say = (msg) => console.log(`[drill ${new Date().toISOString()}] ${msg}`);
+// The validated directory is the working directory, never an argument to Node
+// or the CLI. Both launches use fixed arguments and an offline environment.
+const childOptions = {
+  cwd: drillDir,
+  env: {
+    PATH: [path.dirname(process.execPath), '/usr/bin', '/bin'].join(path.delimiter),
+    HOME: drillDir,
+    NS_WORKSPACE_ROOT: drillDir,
+    NS_OPEN_PR: '0',
+  },
+  stdio: 'ignore',
+};
 const failures = [];
 const check = (ok, label) => {
-  console.log(`  ${ok ? 'PASS' : 'FAIL'}  ${label}`);
+  console.log(ok ? '  PASS' : '  FAIL', label);
   if (!ok) failures.push(label);
 };
 
 const target = makeDrillTarget(drillDir);
 const store = new RunStore(runDir);
-const common = ['--run-dir', runDir, '--target', target, '--fixer', 'mock', '--sonar', 'offline', '--flaky-runs', '5'];
-
-say('starting isolated offline drill');
-const child = spawn(process.execPath, [CLI, 'start', ...common, '--step-delay-ms', '250', '--mock-fixer-delay-ms', '1500'], { env, stdio: 'ignore' });
+console.log('Starting isolated offline drill');
+const child = spawn(process.execPath, [CLI, 'start', '--run-dir', 'run', '--target', 'target',
+  '--fixer', 'mock', '--sonar', 'offline', '--flaky-runs', '5', '--step-delay-ms', '250', '--mock-fixer-delay-ms', '1500'], childOptions);
 let childExited = false;
 const childExit = new Promise((resolve) => {
   child.once('error', () => { childExited = true; resolve({ code: null, signal: null }); });
@@ -91,24 +100,22 @@ const before = {
   checkpoints: store.readJsonl('checkpoints.jsonl').length,
 };
 const finishedBefore = before.calls.filter((c) => c.event === 'finished').map((c) => `${c.nodeId}@${c.superstep}`);
-say('sending SIGKILL during an in-flight repair');
+console.log('Sending SIGKILL during an in-flight repair');
 store.event('drill.kill', { targetPid: nodePid, inFlightKey });
 child.kill('SIGKILL');
 const killed = await childExit;
 const exitCode = killed.signal === 'SIGKILL' ? 137 : killed.code;
 store.event('process.killed', { childPid: nodePid, signal: killed.signal, exitCode, planned: true });
-say(`child exit status: ${exitCode}`);
 
 const ticket = inFlightKey.split(':')[2];
 if (!/^[a-z][a-z0-9-]{0,79}$/.test(ticket)) throw new Error('Invalid drill ticket');
 const wt = artifactPath(runDir, `worktrees/${ticket}`);
 const dirtyAfterKill = fs.existsSync(wt) ? git(wt, ['status', '--porcelain']) : '';
-say(`worktree of ${ticket} after the kill: ${dirtyAfterKill ? dirtyAfterKill.split('\n').length + ' dirty file(s)' : 'clean'}`);
 await sleep(300);
 
 // --- resume
-say('resume');
-const resume = spawnSync(process.execPath, [CLI, 'resume', '--run-dir', runDir], { env, stdio: 'ignore' });
+console.log('Resuming from checkpoint');
+const resume = spawnSync(process.execPath, [CLI, 'resume', '--run-dir', 'run'], childOptions);
 
 // --- assertions
 const calls = store.readJsonl('calls.jsonl');
@@ -120,28 +127,28 @@ const count = (arr, pred) => arr.filter(pred).length;
 console.log('\nassertions');
 check(killed.signal === 'SIGKILL', 'the child was terminated by SIGKILL (shell status 137)');
 check(Boolean(dirtyAfterKill), 'the kill left a dirty worktree behind (recovery has something real to clean)');
-check(resume.status === 0 && state?.status === 'succeeded', `resume exited 0 and the run succeeded (exit ${resume.status}, status ${state?.status})`);
+check(resume.status === 0 && state?.status === 'succeeded', 'resume exited 0 and the run succeeded');
 
-for (const id of finishedBefore) {
+const noReplayedSteps = finishedBefore.every((id) => {
   const [nodeId, superstep] = id.split('@');
   const starts = count(calls, (c) => c.event === 'started' && c.nodeId === nodeId && String(c.superstep) === superstep);
   const ends = count(calls, (c) => c.event === 'finished' && c.nodeId === nodeId && String(c.superstep) === superstep);
-  check(starts === 1 && ends === 1, `superstep finished before the kill ran exactly once: ${nodeId} (superstep ${superstep}) started ${starts}, finished ${ends}`);
-}
+  return starts === 1 && ends === 1;
+});
+check(noReplayedSteps, 'every superstep finished before the kill ran exactly once');
 const finishedAll = new Map();
 for (const c of calls.filter((x) => x.event === 'finished')) finishedAll.set(`${c.nodeId}@${c.superstep}`, (finishedAll.get(`${c.nodeId}@${c.superstep}`) ?? 0) + 1);
-check([...finishedAll.values()].every((n) => n === 1), `no (superstep, node) finished twice across both processes (${finishedAll.size} finished)`);
+check([...finishedAll.values()].every((n) => n === 1), 'no (superstep, node) finished twice across both processes');
 check(SUPERSTEPS.every((s) => [...finishedAll.keys()].some((k) => k.startsWith(`${s}@`))), 'all 6 supersteps finished');
 
 const doneCounts = new Map();
 for (const e of effects.filter((x) => x.status === 'done')) doneCounts.set(e.key, (doneCounts.get(e.key) ?? 0) + 1);
-const dupes = [...doneCounts].filter(([, n]) => n > 1);
-check(dupes.length === 0, `every idempotency key completed exactly once (${doneCounts.size} keys${dupes.length ? `; duplicates: ${dupes.map(([k]) => k).join(', ')}` : ''})`);
-check(before.doneKeys.every((k) => doneCounts.get(k) === 1), `effects finished before the kill were replayed, not redone (${before.doneKeys.length} keys)`);
+check([...doneCounts.values()].every((n) => n === 1), 'every completed idempotency key completed exactly once');
+check(before.doneKeys.every((k) => doneCounts.get(k) === 1), 'effects finished before the kill were replayed, not redone');
 check(count(effects, (e) => e.key === inFlightKey && e.status === 'started') === 2 && count(effects, (e) => e.key === inFlightKey && e.status === 'aborted') === 1 && doneCounts.get(inFlightKey) === 1,
-  `the in-flight effect ${inFlightKey} was aborted once and completed once after recovery`);
+  'the in-flight effect was aborted once and completed once after recovery');
 const recovery = events.find((e) => e.kind === 'recovery.effect_aborted' && e.key === inFlightKey);
-check(Boolean(recovery?.reset) && recovery.reset.dirtyFiles > 0, `recovery reset the dirty worktree to the try's start sha (${recovery?.reset?.dirtyFiles ?? 0} file(s) discarded)`);
+check(Boolean(recovery?.reset) && recovery.reset.dirtyFiles > 0, 'recovery reset the dirty worktree to the starting commit');
 check(events.some((e) => e.kind === 'crash.detected') && events.some((e) => e.kind === 'run.resumed'), 'crash.detected and run.resumed are on the record');
 
 const leftover = tryGit(wt, ['grep', '-l', 'mock-tirion: work in progress', '--', '.']);
@@ -159,7 +166,7 @@ check(orphanPids.length === 0, 'no orphaned fixer process is still running');
 const branch = `nightshift/${state.config.epochId}/${ticket}`;
 const fixDoneForTicket = effects.filter((e) => e.status === 'done' && e.key.startsWith(`fix:${state.config.epochId}:${ticket}:`) && e.result?.commitSha).length;
 const commits = Number(git(target, ['rev-list', '--count', `main..${branch}`, '--']));
-check(commits === fixDoneForTicket, `branch ${ticket} has one commit per completed try (${commits} commits, ${fixDoneForTicket} tries)`);
+check(commits === fixDoneForTicket, 'the interrupted repair branch has one commit per completed try');
 
 const report = artifactPath(runDir, 'reports/morning-report.html');
 const html = fs.existsSync(report) ? fs.readFileSync(report, 'utf8') : '';
@@ -169,7 +176,7 @@ const dels = effects.filter((e) => e.status === 'done' && e.key.startsWith('deli
 const integ = effects.find((e) => e.status === 'done' && e.key.endsWith(':integration'))?.result;
 check(dels.filter((d) => d.result.decision === 'ready_to_merge').length === 4 && dels.filter((d) => d.result.decision === 'needs_human').length === 1,
   'same outcome as an uninterrupted run: 4 ready to merge, 1 needs a human');
-check(integ?.stability === 1, `integration branch re-runs 100% stable (${integ ? Math.round(integ.stability * 100) : '?'}%)`);
+check(integ?.stability === 1, 'integration branch re-runs are 100% stable');
 
 const table = SUPERSTEPS.map((s) => ({ superstep: s, started: count(calls, (c) => c.nodeId === s && c.event === 'started'), finished: count(calls, (c) => c.nodeId === s && c.event === 'finished') }));
 console.log('\nper-superstep invocations (loop passes counted separately in calls.jsonl):');

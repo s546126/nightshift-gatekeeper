@@ -41,7 +41,7 @@ function fakeFetch(routes, seen) {
 test('live client pages through issues with a bearer token', async () => {
   const seen = [];
   const issues = Array.from({ length: 3 }, (_, i) => ({ key: `k${i}`, rule: 'javascript:S1523', type: 'VULNERABILITY', severity: 'CRITICAL', component: 'org_proj:src/a.js', line: i + 1, message: 'm' }));
-  const client = new SonarClient({ token: 'test-token-value', organization: 'org', projectKey: 'org_proj', fetchImpl: fakeFetch({
+  const client = new SonarClient({ hostUrl: 'https://sonarcloud.io///', token: 'test-token-value', organization: 'org', projectKey: 'org_proj', fetchImpl: fakeFetch({
     '/api/issues/search': (q) => ({ paging: { total: 3 }, issues: q.get('p') === '1' ? issues.slice(0, 2) : issues.slice(2) }),
   }, seen) });
   const out = await client.issues({ branch: 'nightshift/x' });
@@ -86,6 +86,8 @@ test('scopeIssuesToSubdir filters to target subdir and strips prefix', () => {
     { key: '2', file: 'src/checkout.js' },
     { key: '3', file: 'src/cache.js' },
   ]);
+  assert.deepEqual(scopeIssuesToSubdir(list, '///target-fixture///'), scopeIssuesToSubdir(list, 'target-fixture'));
+  assert.deepEqual(scopeIssuesToSubdir(list, '////'), []);
 });
 
 test('extractScannerError preserves ERROR and Caused by lines and redacts token', () => {
