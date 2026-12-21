@@ -1,0 +1,67 @@
+2026-12-17T01:53:29Z [watchdog] shift started: 21600s until 2026-12-17T07:53:29Z, patrol every 1800s, log dir runs
+2026-12-17T01:53:29Z [watchdog] planned SIGKILL drill armed at +10800s
+2026-12-17T01:53:29Z [watchdog] start runs/ep-20261217T015329Z
+2026-12-17T01:53:32Z [nightshift] start epoch=ep-20261217T015329Z pid=1352255 fixer=tirion sonar=live
+2026-12-17T02:01:37Z [nightshift] start finished: succeeded
+2026-12-17T02:01:37Z [watchdog] epoch finished cleanly: runs/ep-20261217T015329Z
+2026-12-17T02:01:37Z [watchdog] next patrol in 1800s
+2026-12-17T02:31:37Z [watchdog] start runs/ep-20261217T023137Z
+2026-12-17T02:31:40Z [nightshift] start epoch=ep-20261217T023137Z pid=1727724 fixer=tirion sonar=live
+2026-12-17T02:39:01Z [nightshift] start finished: succeeded
+2026-12-17T02:39:01Z [watchdog] epoch finished cleanly: runs/ep-20261217T023137Z
+2026-12-17T02:39:01Z [watchdog] next patrol in 1800s
+2026-12-17T03:09:01Z [watchdog] start runs/ep-20261217T030901Z
+2026-12-17T03:09:04Z [nightshift] start epoch=ep-20261217T030901Z pid=2160318 fixer=tirion sonar=live
+2026-12-17T03:16:19Z [nightshift] start finished: succeeded
+2026-12-17T03:16:19Z [watchdog] epoch finished cleanly: runs/ep-20261217T030901Z
+2026-12-17T03:16:19Z [watchdog] next patrol in 1800s
+2026-12-17T03:46:19Z [watchdog] start runs/ep-20261217T034619Z
+2026-12-17T03:46:22Z [nightshift] start epoch=ep-20261217T034619Z pid=2361804 fixer=tirion sonar=live
+2026-12-17T03:54:07Z [nightshift] start finished: succeeded
+2026-12-17T03:54:07Z [watchdog] epoch finished cleanly: runs/ep-20261217T034619Z
+2026-12-17T03:54:07Z [watchdog] next patrol in 1800s
+2026-12-17T04:24:07Z [watchdog] start runs/ep-20261217T042407Z
+2026-12-17T04:24:10Z [nightshift] start epoch=ep-20261217T042407Z pid=2725043 fixer=tirion sonar=live
+2026-12-17T04:31:29Z [nightshift] start finished: succeeded
+2026-12-17T04:31:29Z [watchdog] epoch finished cleanly: runs/ep-20261217T042407Z
+2026-12-17T04:31:29Z [watchdog] next patrol in 1800s
+2026-12-17T05:01:29Z [watchdog] start runs/ep-20261217T050129Z
+2026-12-17T05:01:29Z [watchdog] planned drill: kill -9 2772708
+2026-12-17T05:01:29Z [watchdog] exit 137 (SIGKILL) from pid 2772708; resuming in 5s
+2026-12-17T05:01:34Z [watchdog] resume runs/ep-20261217T050129Z
+2026-12-17T05:01:37Z [nightshift] error: ENOENT: no such file or directory, open './runs/ep-20261217T050129Z/run-config.json'
+2026-12-17T05:01:37Z [watchdog] exit 1; resuming in 5s (attempt 1)
+2026-12-17T05:01:42Z [watchdog] resume runs/ep-20261217T050129Z
+2026-12-17T05:01:45Z [nightshift] error: ENOENT: no such file or directory, open './runs/ep-20261217T050129Z/run-config.json'
+2026-12-17T05:01:45Z [watchdog] exit 1; resuming in 5s (attempt 2)
+2026-12-17T05:01:50Z [watchdog] resume runs/ep-20261217T050129Z
+2026-12-17T05:01:53Z [nightshift] error: ENOENT: no such file or directory, open './runs/ep-20261217T050129Z/run-config.json'
+2026-12-17T05:01:53Z [watchdog] exit 1; 3 failed attempts on runs/ep-20261217T050129Z: leaving it for the morning report, starting a fresh epoch
+[nightshift] report: ./runs/ep-20261217T050129Z/reports/morning-report.html
+[nightshift] briefing: ./runs/ep-20261217T050129Z/reports/morning-briefing-script.md
+2026-12-17T05:01:57Z [watchdog] start runs/ep-20261217T050157Z
+2026-12-17T05:02:00Z [nightshift] start epoch=ep-20261217T050157Z pid=2773081 fixer=tirion sonar=live
+2026-12-17T05:10:55Z [nightshift] start finished: succeeded
+2026-12-17T05:10:55Z [watchdog] epoch finished cleanly: runs/ep-20261217T050157Z
+2026-12-17T05:10:55Z [watchdog] next patrol in 1800s
+2026-12-17T05:40:55Z [watchdog] start runs/ep-20261217T054055Z
+2026-12-17T05:40:58Z [nightshift] start epoch=ep-20261217T054055Z pid=2846041 fixer=tirion sonar=live
+2026-12-17T05:48:12Z [nightshift] start finished: succeeded
+2026-12-17T05:48:12Z [watchdog] epoch finished cleanly: runs/ep-20261217T054055Z
+2026-12-17T05:48:12Z [watchdog] next patrol in 1800s
+2026-12-17T06:18:12Z [watchdog] start runs/ep-20261217T061812Z
+2026-12-17T06:18:15Z [nightshift] start epoch=ep-20261217T061812Z pid=2920018 fixer=tirion sonar=live
+2026-12-17T06:26:11Z [nightshift] start finished: succeeded
+2026-12-17T06:26:11Z [watchdog] epoch finished cleanly: runs/ep-20261217T061812Z
+2026-12-17T06:26:11Z [watchdog] next patrol in 1800s
+2026-12-17T06:56:11Z [watchdog] start runs/ep-20261217T065611Z
+2026-12-17T06:56:14Z [nightshift] start epoch=ep-20261217T065611Z pid=2960382 fixer=tirion sonar=live
+2026-12-17T07:04:39Z [nightshift] start finished: succeeded
+2026-12-17T07:04:39Z [watchdog] epoch finished cleanly: runs/ep-20261217T065611Z
+2026-12-17T07:04:39Z [watchdog] next patrol in 1800s
+2026-12-17T07:34:39Z [watchdog] start runs/ep-20261217T073439Z
+2026-12-17T07:34:42Z [nightshift] start epoch=ep-20261217T073439Z pid=3096734 fixer=tirion sonar=live
+2026-12-17T07:43:03Z [nightshift] start finished: succeeded
+2026-12-17T07:43:03Z [watchdog] epoch finished cleanly: runs/ep-20261217T073439Z
+2026-12-17T07:43:03Z [watchdog] next patrol in 626s
+2026-12-17T07:53:29Z [watchdog] shift over after 21600s

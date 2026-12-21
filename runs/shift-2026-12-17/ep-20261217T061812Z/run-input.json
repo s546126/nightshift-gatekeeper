@@ -1,0 +1,12 @@
+{
+  "epochId": "ep-20261217T061812Z",
+  "config": {
+    "epochId": "ep-20261217T061812Z",
+    "fixer": "tirion",
+    "maxTries": 2,
+    "flakyRuns": 10,
+    "sonarMode": "live",
+    "sonarProject": "s546126_nightshift-gatekeeper",
+    "target": "target-fixture"
+  }
+}

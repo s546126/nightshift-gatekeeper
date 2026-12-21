@@ -1,0 +1,685 @@
+{
+  "workflowId": "nightshift-gatekeeper",
+  "workflowRunId": "workflow_run_83516d6f-f823-4ccb-9bc2-a08e30087fbe",
+  "savedAt": "2026-12-17T07:04:39.178Z",
+  "pid": 2960382,
+  "checkpoint": {
+    "id": "workflow_checkpoint_0f91b65d-5ea4-4532-8db8-b5c0be256955",
+    "phase": "finished",
+    "superstep": 7,
+    "createdAt": "2026-12-17T07:04:39.178Z",
+    "completedNodeIds": [
+      "input",
+      "patrol_triage",
+      "plan_remediation",
+      "tirion_fix",
+      "sonar_qg_verify",
+      "deliver_or_escalate",
+      "morning_report",
+      "final"
+    ],
+    "scheduledNodeIds": [
+      "input",
+      "patrol_triage",
+      "plan_remediation",
+      "tirion_fix",
+      "sonar_qg_verify",
+      "deliver_or_escalate",
+      "morning_report",
+      "final"
+    ],
+    "matchedEdgeIds": [
+      "input-patrol-triage",
+      "patrol-triage-plan-remediation",
+      "plan-remediation-tirion-fix",
+      "tirion-fix-sonar-qg-verify",
+      "sonar-qg-verify-deliver-or-escalate",
+      "deliver-or-escalate-morning-report",
+      "morning-report-final"
+    ],
+    "nextNodeIds": [],
+    "state": {
+      "input": {
+        "epochId": "ep-20261217T065611Z",
+        "config": {
+          "epochId": "ep-20261217T065611Z",
+          "fixer": "tirion",
+          "maxTries": 2,
+          "flakyRuns": 10,
+          "sonarMode": "live",
+          "sonarProject": "s546126_nightshift-gatekeeper",
+          "target": "target-fixture"
+        }
+      },
+      "nodes": {
+        "input": {
+          "epochId": "ep-20261217T065611Z",
+          "config": {
+            "epochId": "ep-20261217T065611Z",
+            "fixer": "tirion",
+            "maxTries": 2,
+            "flakyRuns": 10,
+            "sonarMode": "live",
+            "sonarProject": "s546126_nightshift-gatekeeper",
+            "target": "target-fixture"
+          }
+        },
+        "patrol_triage": {
+          "id": "tool_call_d7eada09-f405-4309-b9ea-60507f351f47",
+          "name": "patrol_triage",
+          "ok": true,
+          "content": {
+            "issues": 2,
+            "flakyTests": [
+              "cache: concurrent callers share one load",
+              "session: lifetime is exactly the ttl"
+            ],
+            "stability": 0.6
+          },
+          "metadata": {
+            "durationMs": 69631,
+            "annotations": {
+              "idempotent": true
+            }
+          }
+        },
+        "plan_remediation": {
+          "id": "tool_call_4eb75acb-5522-4a61-91c7-5fbeba679ee0",
+          "name": "plan_remediation",
+          "ok": true,
+          "content": {
+            "tickets": [
+              "sec-checkout",
+              "flaky-cache-race",
+              "flaky-session-clock"
+            ]
+          },
+          "metadata": {
+            "durationMs": 5,
+            "annotations": {
+              "idempotent": true
+            }
+          }
+        },
+        "tirion_fix": {
+          "id": "tool_call_6847759e-4510-40f8-a10a-ef1c3508d5cf",
+          "name": "tirion_fix",
+          "ok": true,
+          "content": {
+            "worked": [
+              "sec-checkout#1",
+              "flaky-cache-race#1",
+              "flaky-session-clock#1"
+            ]
+          },
+          "metadata": {
+            "durationMs": 143630,
+            "annotations": {
+              "idempotent": true
+            }
+          }
+        },
+        "sonar_qg_verify": {
+          "id": "tool_call_49ba7486-3245-4b37-8dfe-b7b1a7b844ca",
+          "name": "sonar_qg_verify",
+          "ok": true,
+          "content": {
+            "allSettled": true,
+            "states": [
+              {
+                "key": "sec-checkout",
+                "state": "green"
+              },
+              {
+                "key": "flaky-cache-race",
+                "state": "green"
+              },
+              {
+                "key": "flaky-session-clock",
+                "state": "green"
+              }
+            ]
+          },
+          "metadata": {
+            "durationMs": 220377,
+            "annotations": {
+              "idempotent": true
+            }
+          }
+        },
+        "deliver_or_escalate": {
+          "id": "tool_call_005ff3a2-86e7-4e23-b015-9d852812c3d5",
+          "name": "deliver_or_escalate",
+          "ok": true,
+          "content": {
+            "delivered": 3,
+            "escalated": 0,
+            "integrationStability": 1
+          },
+          "metadata": {
+            "durationMs": 70892,
+            "annotations": {
+              "idempotent": true
+            }
+          }
+        },
+        "morning_report": {
+          "id": "tool_call_1b9d6fcc-c372-403f-a739-e015b5353562",
+          "name": "morning_report",
+          "ok": true,
+          "content": {
+            "html": "reports/morning-report.html",
+            "script": "reports/morning-briefing-script.md"
+          },
+          "metadata": {
+            "durationMs": 7,
+            "annotations": {
+              "idempotent": true
+            }
+          }
+        },
+        "final": {
+          "id": "tool_call_1b9d6fcc-c372-403f-a739-e015b5353562",
+          "name": "morning_report",
+          "ok": true,
+          "content": {
+            "html": "reports/morning-report.html",
+            "script": "reports/morning-briefing-script.md"
+          },
+          "metadata": {
+            "durationMs": 7,
+            "annotations": {
+              "idempotent": true
+            }
+          }
+        }
+      },
+      "steps": [
+        {
+          "nodeId": "input",
+          "kind": "input",
+          "status": "succeeded",
+          "superstep": 0,
+          "startedAt": "2026-12-17T06:56:14.580Z",
+          "endedAt": "2026-12-17T06:56:14.586Z",
+          "input": {
+            "epochId": "ep-20261217T065611Z",
+            "config": {
+              "epochId": "ep-20261217T065611Z",
+              "fixer": "tirion",
+              "maxTries": 2,
+              "flakyRuns": 10,
+              "sonarMode": "live",
+              "sonarProject": "s546126_nightshift-gatekeeper",
+              "target": "target-fixture"
+            }
+          },
+          "output": {
+            "epochId": "ep-20261217T065611Z",
+            "config": {
+              "epochId": "ep-20261217T065611Z",
+              "fixer": "tirion",
+              "maxTries": 2,
+              "flakyRuns": 10,
+              "sonarMode": "live",
+              "sonarProject": "s546126_nightshift-gatekeeper",
+              "target": "target-fixture"
+            }
+          }
+        },
+        {
+          "nodeId": "patrol_triage",
+          "kind": "tool",
+          "status": "succeeded",
+          "superstep": 1,
+          "startedAt": "2026-12-17T06:56:14.591Z",
+          "endedAt": "2026-12-17T06:57:24.228Z",
+          "input": {
+            "epochId": "ep-20261217T065611Z",
+            "config": {
+              "epochId": "ep-20261217T065611Z",
+              "fixer": "tirion",
+              "maxTries": 2,
+              "flakyRuns": 10,
+              "sonarMode": "live",
+              "sonarProject": "s546126_nightshift-gatekeeper",
+              "target": "target-fixture"
+            }
+          },
+          "output": {
+            "id": "tool_call_d7eada09-f405-4309-b9ea-60507f351f47",
+            "name": "patrol_triage",
+            "ok": true,
+            "content": {
+              "issues": 2,
+              "flakyTests": [
+                "cache: concurrent callers share one load",
+                "session: lifetime is exactly the ttl"
+              ],
+              "stability": 0.6
+            },
+            "metadata": {
+              "durationMs": 69631,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          },
+          "toolResult": {
+            "id": "tool_call_d7eada09-f405-4309-b9ea-60507f351f47",
+            "name": "patrol_triage",
+            "ok": true,
+            "content": {
+              "issues": 2,
+              "flakyTests": [
+                "cache: concurrent callers share one load",
+                "session: lifetime is exactly the ttl"
+              ],
+              "stability": 0.6
+            },
+            "metadata": {
+              "durationMs": 69631,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          }
+        },
+        {
+          "nodeId": "plan_remediation",
+          "kind": "tool",
+          "status": "succeeded",
+          "superstep": 2,
+          "startedAt": "2026-12-17T06:57:24.232Z",
+          "endedAt": "2026-12-17T06:57:24.240Z",
+          "input": {
+            "id": "tool_call_d7eada09-f405-4309-b9ea-60507f351f47",
+            "name": "patrol_triage",
+            "ok": true,
+            "content": {
+              "issues": 2,
+              "flakyTests": [
+                "cache: concurrent callers share one load",
+                "session: lifetime is exactly the ttl"
+              ],
+              "stability": 0.6
+            },
+            "metadata": {
+              "durationMs": 69631,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          },
+          "output": {
+            "id": "tool_call_4eb75acb-5522-4a61-91c7-5fbeba679ee0",
+            "name": "plan_remediation",
+            "ok": true,
+            "content": {
+              "tickets": [
+                "sec-checkout",
+                "flaky-cache-race",
+                "flaky-session-clock"
+              ]
+            },
+            "metadata": {
+              "durationMs": 5,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          },
+          "toolResult": {
+            "id": "tool_call_4eb75acb-5522-4a61-91c7-5fbeba679ee0",
+            "name": "plan_remediation",
+            "ok": true,
+            "content": {
+              "tickets": [
+                "sec-checkout",
+                "flaky-cache-race",
+                "flaky-session-clock"
+              ]
+            },
+            "metadata": {
+              "durationMs": 5,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          }
+        },
+        {
+          "nodeId": "tirion_fix",
+          "kind": "tool",
+          "status": "succeeded",
+          "superstep": 3,
+          "startedAt": "2026-12-17T06:57:24.243Z",
+          "endedAt": "2026-12-17T06:59:47.875Z",
+          "input": {
+            "id": "tool_call_4eb75acb-5522-4a61-91c7-5fbeba679ee0",
+            "name": "plan_remediation",
+            "ok": true,
+            "content": {
+              "tickets": [
+                "sec-checkout",
+                "flaky-cache-race",
+                "flaky-session-clock"
+              ]
+            },
+            "metadata": {
+              "durationMs": 5,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          },
+          "output": {
+            "id": "tool_call_6847759e-4510-40f8-a10a-ef1c3508d5cf",
+            "name": "tirion_fix",
+            "ok": true,
+            "content": {
+              "worked": [
+                "sec-checkout#1",
+                "flaky-cache-race#1",
+                "flaky-session-clock#1"
+              ]
+            },
+            "metadata": {
+              "durationMs": 143630,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          },
+          "toolResult": {
+            "id": "tool_call_6847759e-4510-40f8-a10a-ef1c3508d5cf",
+            "name": "tirion_fix",
+            "ok": true,
+            "content": {
+              "worked": [
+                "sec-checkout#1",
+                "flaky-cache-race#1",
+                "flaky-session-clock#1"
+              ]
+            },
+            "metadata": {
+              "durationMs": 143630,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          },
+          "loopPasses": [
+            {
+              "edgeId": "sonar_qg_verify-tirion_fix-loop",
+              "pass": 1,
+              "maxPasses": 3
+            }
+          ]
+        },
+        {
+          "nodeId": "sonar_qg_verify",
+          "kind": "tool",
+          "status": "succeeded",
+          "superstep": 4,
+          "startedAt": "2026-12-17T06:59:47.878Z",
+          "endedAt": "2026-12-17T07:03:28.258Z",
+          "input": {
+            "id": "tool_call_6847759e-4510-40f8-a10a-ef1c3508d5cf",
+            "name": "tirion_fix",
+            "ok": true,
+            "content": {
+              "worked": [
+                "sec-checkout#1",
+                "flaky-cache-race#1",
+                "flaky-session-clock#1"
+              ]
+            },
+            "metadata": {
+              "durationMs": 143630,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          },
+          "output": {
+            "id": "tool_call_49ba7486-3245-4b37-8dfe-b7b1a7b844ca",
+            "name": "sonar_qg_verify",
+            "ok": true,
+            "content": {
+              "allSettled": true,
+              "states": [
+                {
+                  "key": "sec-checkout",
+                  "state": "green"
+                },
+                {
+                  "key": "flaky-cache-race",
+                  "state": "green"
+                },
+                {
+                  "key": "flaky-session-clock",
+                  "state": "green"
+                }
+              ]
+            },
+            "metadata": {
+              "durationMs": 220377,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          },
+          "toolResult": {
+            "id": "tool_call_49ba7486-3245-4b37-8dfe-b7b1a7b844ca",
+            "name": "sonar_qg_verify",
+            "ok": true,
+            "content": {
+              "allSettled": true,
+              "states": [
+                {
+                  "key": "sec-checkout",
+                  "state": "green"
+                },
+                {
+                  "key": "flaky-cache-race",
+                  "state": "green"
+                },
+                {
+                  "key": "flaky-session-clock",
+                  "state": "green"
+                }
+              ]
+            },
+            "metadata": {
+              "durationMs": 220377,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          },
+          "loopPasses": [
+            {
+              "edgeId": "sonar_qg_verify-tirion_fix-loop",
+              "pass": 1,
+              "maxPasses": 3
+            }
+          ]
+        },
+        {
+          "nodeId": "deliver_or_escalate",
+          "kind": "tool",
+          "status": "succeeded",
+          "superstep": 5,
+          "startedAt": "2026-12-17T07:03:28.262Z",
+          "endedAt": "2026-12-17T07:04:39.156Z",
+          "input": {
+            "id": "tool_call_49ba7486-3245-4b37-8dfe-b7b1a7b844ca",
+            "name": "sonar_qg_verify",
+            "ok": true,
+            "content": {
+              "allSettled": true,
+              "states": [
+                {
+                  "key": "sec-checkout",
+                  "state": "green"
+                },
+                {
+                  "key": "flaky-cache-race",
+                  "state": "green"
+                },
+                {
+                  "key": "flaky-session-clock",
+                  "state": "green"
+                }
+              ]
+            },
+            "metadata": {
+              "durationMs": 220377,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          },
+          "output": {
+            "id": "tool_call_005ff3a2-86e7-4e23-b015-9d852812c3d5",
+            "name": "deliver_or_escalate",
+            "ok": true,
+            "content": {
+              "delivered": 3,
+              "escalated": 0,
+              "integrationStability": 1
+            },
+            "metadata": {
+              "durationMs": 70892,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          },
+          "toolResult": {
+            "id": "tool_call_005ff3a2-86e7-4e23-b015-9d852812c3d5",
+            "name": "deliver_or_escalate",
+            "ok": true,
+            "content": {
+              "delivered": 3,
+              "escalated": 0,
+              "integrationStability": 1
+            },
+            "metadata": {
+              "durationMs": 70892,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          }
+        },
+        {
+          "nodeId": "morning_report",
+          "kind": "tool",
+          "status": "succeeded",
+          "superstep": 6,
+          "startedAt": "2026-12-17T07:04:39.160Z",
+          "endedAt": "2026-12-17T07:04:39.168Z",
+          "input": {
+            "id": "tool_call_005ff3a2-86e7-4e23-b015-9d852812c3d5",
+            "name": "deliver_or_escalate",
+            "ok": true,
+            "content": {
+              "delivered": 3,
+              "escalated": 0,
+              "integrationStability": 1
+            },
+            "metadata": {
+              "durationMs": 70892,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          },
+          "output": {
+            "id": "tool_call_1b9d6fcc-c372-403f-a739-e015b5353562",
+            "name": "morning_report",
+            "ok": true,
+            "content": {
+              "html": "reports/morning-report.html",
+              "script": "reports/morning-briefing-script.md"
+            },
+            "metadata": {
+              "durationMs": 7,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          },
+          "toolResult": {
+            "id": "tool_call_1b9d6fcc-c372-403f-a739-e015b5353562",
+            "name": "morning_report",
+            "ok": true,
+            "content": {
+              "html": "reports/morning-report.html",
+              "script": "reports/morning-briefing-script.md"
+            },
+            "metadata": {
+              "durationMs": 7,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          }
+        },
+        {
+          "nodeId": "final",
+          "kind": "output",
+          "status": "succeeded",
+          "superstep": 7,
+          "startedAt": "2026-12-17T07:04:39.171Z",
+          "endedAt": "2026-12-17T07:04:39.172Z",
+          "input": {
+            "id": "tool_call_1b9d6fcc-c372-403f-a739-e015b5353562",
+            "name": "morning_report",
+            "ok": true,
+            "content": {
+              "html": "reports/morning-report.html",
+              "script": "reports/morning-briefing-script.md"
+            },
+            "metadata": {
+              "durationMs": 7,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          },
+          "output": {
+            "id": "tool_call_1b9d6fcc-c372-403f-a739-e015b5353562",
+            "name": "morning_report",
+            "ok": true,
+            "content": {
+              "html": "reports/morning-report.html",
+              "script": "reports/morning-briefing-script.md"
+            },
+            "metadata": {
+              "durationMs": 7,
+              "annotations": {
+                "idempotent": true
+              }
+            }
+          }
+        }
+      ],
+      "loops": {
+        "sonar_qg_verify-tirion_fix-loop": {
+          "pass": 1,
+          "maxPasses": 3,
+          "status": "exited",
+          "exit": {
+            "reason": "until_met",
+            "pass": 1,
+            "superstep": 4
+          }
+        }
+      }
+    },
+    "graphFingerprint": "10dac2b2162d2e155681ee8f6962213f4163ea20fe509a92468dbaa1ca66416a"
+  }
+}
