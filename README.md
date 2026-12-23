@@ -149,3 +149,5 @@ target-fixture/                  the deliberately broken proving ground
 ## License
 
 MIT
+
+Tools used: Tirion implemented the watchdog and crash-recovery changes, addressed Sonar findings, added tests, and handled overnight repairs. Claude assisted with the initial implementation and run documentation. Codex assisted with demo capture.
