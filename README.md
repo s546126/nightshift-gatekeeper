@@ -34,8 +34,8 @@ minute, or listen to.
 
 ```bash
 npm ci                                   # Node >= 22.18.0 (uses node:sqlite via Omega)
-npm test                                 # 29 unit + end-to-end tests
-npm run drill                            # real kill -9 mid-repair, resume, 18 assertions
+npm test                                 # unit + end-to-end tests, about a minute
+npm run drill                            # real kill -9 mid-repair, then resume and check every step
 ```
 
 Offline drill of a full night on the planted fixture (no tokens needed, clearly labelled as a drill):
@@ -43,13 +43,17 @@ Offline drill of a full night on the planted fixture (no tokens needed, clearly 
 ```bash
 node src/cli.mjs start --run-dir .drill-tmp/demo/run --fixer mock --sonar offline \
   --target "$(node -e "import('./src/lib/drill-target.mjs').then(m=>console.log(m.makeDrillTarget('.drill-tmp/demo')))")"
-open .drill-tmp/demo/run/reports/morning-report.html
+open .drill-tmp/demo/run/reports/morning-report.html    # Linux: xdg-open
 ```
 
-The real thing (Tirion + SonarQube Cloud), six hours in tmux:
+The drill target must be new each time: `rm -rf .drill-tmp/demo` before you run it again.
+
+Linux and macOS are supported. Git, bash and (for the long shift) tmux must be installed.
+
+The real thing (Tirion + SonarQube Cloud), six hours in tmux. Use your own organization and project:
 
 ```bash
-export SONAR_TOKEN=...  SONAR_ORGANIZATION=s546126  SONAR_PROJECT_KEY=s546126_nightshift-gatekeeper
+export SONAR_TOKEN=...  SONAR_ORGANIZATION=your-org  SONAR_PROJECT_KEY=your-org_your-project
 tmux new -d -s nightshift 'NS_DRILL_KILL_AT_SEC=10800 scripts/run-night-shift.sh'
 # runs/night-shift.log  (ISO-8601 UTC per line), runs/events.jsonl, runs/<epoch>/reports/
 ```

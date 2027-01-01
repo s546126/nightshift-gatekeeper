@@ -76,6 +76,7 @@ if (mode === 'resume') {
   assert.equal(events[0].exitCode, 0);
   const resumed = fs.readdirSync(logDir).filter((name) => fs.existsSync(path.join(logDir, name, 'resumed')));
   assert.equal(resumed.length, 1);
+  assert.match(fs.readFileSync(path.join(logDir, 'night-shift.log'), 'utf8'), /shift started: 5s until \d{4}-\d\d-\d\dT[\d:]+Z,/);
   const killedDir = path.join(logDir, resumed[0]);
   for (const file of ['ready-to-kill', 'run-config.json', 'checkpoint.json']) assert.ok(fs.existsSync(path.join(killedDir, file)), file);
 });
@@ -168,3 +169,23 @@ for (const missing of ['run-config.json', 'checkpoint.json', 'run-config.json, c
     assert.equal(JSON.parse(fs.readFileSync(path.join(runDir, 'run-state.json'), 'utf8')).status, 'succeeded');
   });
 }
+
+test('the workspace may be named through a link, but links below it are still refused', (t) => {
+  const dir = fs.realpathSync(sandbox(t, 'linked-root'));
+  const real = path.join(dir, 'real');
+  const link = path.join(dir, 'link');
+  fs.mkdirSync(real);
+  fs.symlinkSync(real, link);
+  const target = makeDrillTarget(real);
+  fs.symlinkSync(dir, path.join(real, 'escape'));
+  const cli = (runDir) => spawnSync(process.execPath, ['src/cli.mjs', 'start', '--run-dir', runDir], {
+    cwd: root, env: { ...process.env, NS_WORKSPACE_ROOT: link, NS_TARGET: target, NS_FIXER: 'mock', NS_SONAR_MODE: 'offline', NS_FLAKY_RUNS: '5' }, encoding: 'utf8', timeout: 45_000,
+  });
+  const ok = cli(path.join(link, 'run'));
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.ok(fs.existsSync(path.join(real, 'run', 'reports', 'morning-report.html')));
+  const refused = cli(path.join(link, 'escape', 'run'));
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /Linked workspace paths are not allowed/);
+  assert.equal(cli(path.join(dir, 'outside')).status, 1);
+});

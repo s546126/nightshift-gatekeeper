@@ -31,6 +31,18 @@ export function artifactPath(root, name) {
   return confinedPath(root, name);
 }
 
+/**
+ * The operator may name the workspace through a link above it (macOS: /tmp and $TMPDIR are links
+ * into /private). Rewrite paths spelled that way onto the real root; confinedPath still judges
+ * everything below it.
+ */
+export function inWorkspace(root, projectRoot, input) {
+  const absolute = path.resolve(input);
+  const relative = path.relative(path.resolve(process.env.NS_WORKSPACE_ROOT ?? projectRoot), absolute);
+  const inside = relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+  return inside ? path.join(root, relative) : absolute;
+}
+
 export function workspaceRoot(projectRoot) {
   const root = fs.realpathSync(process.env.NS_WORKSPACE_ROOT ?? projectRoot);
   if (root === path.parse(root).root || !fs.statSync(root).isDirectory()) {
