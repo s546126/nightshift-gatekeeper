@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { LocalSandbox, CommandSubagentRunner, SubagentSupervisor, createShellSubagentProfile } from '@future-agi/omega-core';
 import { PROJECT_ROOT } from '../config.mjs';
 
@@ -115,25 +116,38 @@ export async function runFixer({ cfg, ticket, tryN, workDir, feedback, idempoten
   }
 }
 
-/** Kill fixer processes a SIGKILLed parent left running, found by their NS_FIX_MARKER. Linux only. */
+/** Pids of processes whose environment holds `variable` (NAME=value). */
+function pidsWithEnv(variable) {
+  if (process.platform === 'darwin') {
+    // No /proc. `ps -E` appends the environment to the command line of our own processes, so
+    // leave out processes that only mention the variable in their arguments.
+    const holders = (flags) => {
+      const r = spawnSync('/bin/ps', [flags, '-o', 'pid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      if (r.error || r.status !== 0) throw new Error('cannot list processes to look for an orphaned fixer');
+      return r.stdout.split('\n').map((line) => line.trim().split(/\s+/)).filter((words) => words.includes(variable)).map(([pid]) => Number(pid));
+    };
+    const inArguments = new Set(holders('-axww'));
+    return holders('-axwwE').filter((pid) => !inArguments.has(pid));
+  }
+  return fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d)).map(Number).filter((pid) => {
+    try {
+      return fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').includes(variable);
+    } catch {
+      return false; // gone, or not ours
+    }
+  });
+}
+
+/** Kill fixer processes a SIGKILLed parent left running, found by their NS_FIX_MARKER. Linux and macOS. */
 export function killOrphanFixers(marker) {
   const killed = [];
-  let entries = [];
-  try {
-    entries = fs.readdirSync('/proc').filter((d) => /^\d+$/.test(d));
-  } catch {
-    return killed;
-  }
-  for (const pid of entries) {
-    if (Number(pid) === process.pid) continue;
+  for (const pid of pidsWithEnv(`NS_FIX_MARKER=${marker}`)) {
+    if (pid === process.pid) continue;
     try {
-      const environ = fs.readFileSync(`/proc/${pid}/environ`, 'utf8');
-      if (environ.split('\0').includes(`NS_FIX_MARKER=${marker}`)) {
-        process.kill(Number(pid), 'SIGKILL');
-        killed.push(Number(pid));
-      }
+      process.kill(pid, 'SIGKILL');
+      killed.push(pid);
     } catch {
-      // gone, or not ours
+      // gone already
     }
   }
   return killed;

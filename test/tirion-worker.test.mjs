@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { sandboxPolicy, runFixer, buildPrompt, tirionProfile } from '../src/tools/tirion-worker.mjs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { sandboxPolicy, runFixer, buildPrompt, tirionProfile, killOrphanFixers, fixMarker } from '../src/tools/tirion-worker.mjs';
 import { loadConfig } from '../src/config.mjs';
 import { tmpDir } from './_helpers.mjs';
 
@@ -69,4 +71,20 @@ test('NEEDS_HUMAN replies are surfaced, not treated as fixes', async () => {
   const cfg = { ...loadConfig({}, { epochId: 'ep-t' }), fixer: 'tirion', tirionBin: bin, fixTimeoutMs: 10_000 };
   const out = await runFixer({ cfg, ticket, tryN: 1, workDir: dir, idempotencyKey: 'k' });
   assert.equal(out.needsHuman, 'pricing owner must decide');
+});
+
+test('an orphaned fixer is found by its marker and killed; other processes are left alone', async (t) => {
+  const marker = fixMarker(`orphan-test:${process.pid}`);
+  const idle = ['-e', "console.log('up'); setTimeout(() => {}, 30_000)"];
+  const start = (args, env) => spawn(process.execPath, args, { env: { PATH: process.env.PATH, ...env }, stdio: ['ignore', 'pipe', 'ignore'] });
+  const orphan = start(idle, { NS_FIX_MARKER: marker });
+  const other = start(idle, { NS_FIX_MARKER: fixMarker('someone else') });
+  const mentions = start([...idle, `NS_FIX_MARKER=${marker}`], {});
+  t.after(() => { for (const p of [orphan, other, mentions]) p.kill('SIGKILL'); });
+  await Promise.all([orphan, other, mentions].map((p) => once(p.stdout, 'data')));
+  const exited = once(orphan, 'exit');
+  assert.deepEqual(killOrphanFixers(marker), [orphan.pid]);
+  assert.equal((await exited)[1], 'SIGKILL');
+  assert.equal(other.exitCode ?? other.signalCode, null);
+  assert.equal(mentions.exitCode ?? mentions.signalCode, null);
 });

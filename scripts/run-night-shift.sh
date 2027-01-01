@@ -28,6 +28,7 @@ EVENTS="$LOG_DIR/events.jsonl"
 mkdir -p "$LOG_DIR"
 
 ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
+ts_at() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$1" +%Y-%m-%dT%H:%M:%SZ; } # GNU, then BSD/macOS
 log() { printf '%s [watchdog] %s\n' "$(ts)" "$*" | tee -a "$LOG"; }
 event() { # kind, run_dir, extra-json-fields
   local line
@@ -39,7 +40,7 @@ event() { # kind, run_dir, extra-json-fields
 START_EPOCH=$(date +%s)
 DEADLINE=$((START_EPOCH + SHIFT_SECONDS))
 DRILL_DONE=0
-log "shift started: ${SHIFT_SECONDS}s until $(date -u -d "@$DEADLINE" +%Y-%m-%dT%H:%M:%SZ), patrol every ${PATROL_INTERVAL}s, log dir ${LOG_DIR#"$ROOT"/}"
+log "shift started: ${SHIFT_SECONDS}s until $(ts_at "$DEADLINE"), patrol every ${PATROL_INTERVAL}s, log dir ${LOG_DIR#"$ROOT"/}"
 [[ -n "$DRILL_KILL_AT" ]] && log "planned SIGKILL drill armed at +${DRILL_KILL_AT}s"
 
 run_dir=""

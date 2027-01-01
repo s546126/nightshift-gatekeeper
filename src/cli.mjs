@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { loadConfig, PROJECT_ROOT } from './config.mjs';
 import { NightShift, pidAlive } from './workflow.mjs';
 import { buildMorningReport } from './report/build-morning-report.mjs';
-import { artifactPath, confinedPath, PathPolicyError, workspaceRoot } from './lib/confined-path.mjs';
+import { artifactPath, confinedPath, inWorkspace, PathPolicyError, workspaceRoot } from './lib/confined-path.mjs';
 
 const USAGE = `usage: node src/cli.mjs <command> [options]
 
@@ -58,7 +58,7 @@ if (values.help || !command) {
 
 function workspacePath(root, input, options) {
   if (typeof input !== 'string' || !input) throw new PathPolicyError('Invalid workspace path');
-  return confinedPath(root, path.resolve(input), options);
+  return confinedPath(root, inWorkspace(root, PROJECT_ROOT, input), options);
 }
 
 function configFor(root, runDir, { fromSaved }) {

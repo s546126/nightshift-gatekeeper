@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { RunStore, isoNow } from '../src/lib/run-store.mjs';
 import { makeDrillTarget } from '../src/lib/drill-target.mjs';
 import { SUPERSTEPS } from '../src/workflow.mjs';
-import { artifactPath, confinedPath, workspaceRoot } from '../src/lib/confined-path.mjs';
+import { artifactPath, confinedPath, inWorkspace, workspaceRoot } from '../src/lib/confined-path.mjs';
 import { git, tryGit } from '../src/tools/gatekeeper-git.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,7 +25,7 @@ function createDrillDirectory() {
   const root = workspaceRoot(ROOT);
   if (process.argv.length > 3) throw new Error('Expected at most one drill directory');
   if (process.argv[2] !== undefined) {
-    const dir = confinedPath(root, path.resolve(process.argv[2]));
+    const dir = confinedPath(root, inWorkspace(root, ROOT, process.argv[2]));
     fs.mkdirSync(path.dirname(dir), { recursive: true, mode: 0o700 });
     fs.mkdirSync(dir, { mode: 0o700 }); // Never reuse or remove a caller-selected directory.
     return dir;
@@ -155,11 +155,15 @@ check(events.some((e) => e.kind === 'crash.detected') && events.some((e) => e.ki
 
 const leftover = tryGit(wt, ['grep', '-l', 'mock-tirion: work in progress', '--', '.']);
 check(!leftover.ok && !leftover.err, 'no half-written line survived in the repaired branch');
-const orphanPids = fs.readdirSync('/proc').filter((pid) => /^[1-9]\d*$/.test(pid)).filter((pid) => {
+// Found by command line and working directory, not by the marker recovery itself relies on.
+const cwdOf = (pid) => (process.platform === 'darwin'
+  ? spawnSync('/usr/sbin/lsof', ['-a', '-p', pid, '-d', 'cwd', '-Fn'], { encoding: 'utf8' }).stdout.split('\n').find((line) => line.startsWith('n'))?.slice(1) ?? ''
+  : fs.readlinkSync(`/proc/${pid}/cwd`));
+const processes = spawnSync('/bin/ps', ['-axww', '-o', 'pid=,command='], { encoding: 'utf8' });
+check(processes.status === 0, 'the process list is readable');
+const orphanPids = processes.stdout.split('\n').filter((line) => line.includes('mock-tirion.mjs')).map((line) => line.trim().split(/\s+/)[0]).filter((pid) => {
   try {
-    const cmdline = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8');
-    if (!cmdline.includes('mock-tirion.mjs')) return false;
-    const cwd = fs.readlinkSync(`/proc/${pid}/cwd`);
+    const cwd = cwdOf(pid);
     return cwd === wt || cwd.startsWith(`${wt}/`);
   } catch { return false; }
 });
